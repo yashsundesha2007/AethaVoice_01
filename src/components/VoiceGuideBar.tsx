@@ -1,0 +1,277 @@
+import { useState } from 'react';
+import { HelpCircle, Mic, MicOff, Send, Trash2, Volume2, VolumeX } from 'lucide-react';
+import type { TabId, Transaction } from '../types';
+import { formatINR } from '../utils/dateUtils';
+import { getTabGuidePrompt } from '../utils/voiceGuidePrompts';
+
+interface VoiceGuideBarProps {
+  activeTab: TabId;
+  voiceGuideEnabled: boolean;
+  onToggleVoiceGuide: () => void;
+  isListening: boolean;
+  isSpeaking: boolean;
+  isMuted: boolean;
+  interimTranscript: string;
+  assistantMessage: string;
+  waveformBars: number[];
+  pendingDeleteTx: Transaction | null;
+  onMicToggle: () => void;
+  onToggleMute: () => void;
+  onStopSpeaking: () => void;
+  onSpeakGuide: () => void;
+  onSubmitVoiceText: (text: string) => void;
+  onConfirmDelete: () => void;
+  onCancelDelete: () => void;
+}
+
+export function VoiceGuideBar({
+  activeTab,
+  voiceGuideEnabled,
+  onToggleVoiceGuide,
+  isListening,
+  isSpeaking,
+  isMuted,
+  interimTranscript,
+  assistantMessage,
+  waveformBars,
+  pendingDeleteTx,
+  onMicToggle,
+  onToggleMute,
+  onStopSpeaking,
+  onSpeakGuide,
+  onSubmitVoiceText,
+  onConfirmDelete,
+  onCancelDelete,
+}: VoiceGuideBarProps) {
+  const [quickCmd, setQuickCmd] = useState('');
+  const guide = getTabGuidePrompt(activeTab);
+  const showFullControls = activeTab !== 'home';
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickCmd.trim()) return;
+    onSubmitVoiceText(quickCmd.trim());
+    setQuickCmd('');
+  };
+
+  return (
+    <section
+      aria-label="Voice Guide Controls"
+      style={{
+        maxWidth: '1040px',
+        width: '100%',
+        margin: '14px auto 0',
+        padding: '0 16px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '12px',
+      }}
+    >
+      <div
+        className="card"
+        style={{
+          padding: '14px 18px',
+          borderColor: isListening ? 'var(--red)' : 'var(--emerald)',
+          background: isListening ? '#FEF2F2' : '#FFFFFF',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: '1 1 280px' }}>
+            {showFullControls && (
+              <button
+                type="button"
+                onClick={isMuted ? onToggleMute : onMicToggle}
+                aria-label={
+                  isMuted
+                    ? 'Mic is muted. Tap to unmute.'
+                    : isListening
+                      ? 'Stop voice guide mic'
+                      : 'Tap to speak command'
+                }
+                aria-pressed={isListening}
+                style={{
+                  width: '68px',
+                  height: '68px',
+                  minWidth: '68px',
+                  borderRadius: '999px',
+                  border: '3px solid #FFFFFF',
+                  background: isMuted ? '#64748B' : isListening ? 'var(--red)' : 'var(--emerald)',
+                  color: '#FFFFFF',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  boxShadow: 'var(--shadow-md)',
+                }}
+              >
+                {isMuted || isListening ? (
+                  <MicOff size={30} aria-hidden="true" />
+                ) : (
+                  <Mic size={30} aria-hidden="true" />
+                )}
+              </button>
+            )}
+
+            <div style={{ flex: 1 }}>
+              <div
+                style={{
+                  fontSize: '16px',
+                  fontWeight: 800,
+                  color: isMuted ? 'var(--text-secondary)' : 'var(--emerald-dark)',
+                }}
+              >
+                {isMuted
+                  ? 'Mic & Voice Muted (Quiet Mode)'
+                  : `Voice Guide ${voiceGuideEnabled ? 'ON (Chalu)' : 'OFF (Band)'}${isListening ? ' • Sun raha hoon...' : ''}`}
+              </div>
+              <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                {isMuted
+                  ? 'Voice & mic are muted. Tap "Unmute Mic" anytime to resume speaking.'
+                  : isListening && interimTranscript
+                    ? `"${interimTranscript}"`
+                    : showFullControls && assistantMessage
+                      ? assistantMessage
+                      : guide.shortHint}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`btn ${isMuted ? 'btn-primary' : 'btn-danger'}`}
+              style={{ minHeight: '44px', padding: '6px 12px', fontSize: '16px' }}
+              onClick={onToggleMute}
+              aria-pressed={isMuted}
+            >
+              <MicOff size={18} aria-hidden="true" />
+              {isMuted ? 'Unmute Mic' : 'Mute Mic'}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ minHeight: '44px', padding: '6px 12px', fontSize: '16px' }}
+              disabled={isMuted}
+              onClick={onSpeakGuide}
+            >
+              <HelpCircle size={18} aria-hidden="true" />
+              Guide Suno
+            </button>
+
+            <button
+              type="button"
+              className={`btn ${voiceGuideEnabled ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ minHeight: '44px', padding: '6px 12px', fontSize: '16px' }}
+              onClick={onToggleVoiceGuide}
+              aria-pressed={voiceGuideEnabled}
+            >
+              {voiceGuideEnabled ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
+              {voiceGuideEnabled ? 'Guide ON' : 'Guide OFF'}
+            </button>
+
+            {isSpeaking && (
+              <button
+                type="button"
+                className="btn btn-danger"
+                style={{ minHeight: '44px', padding: '6px 12px', fontSize: '16px' }}
+                onClick={onStopSpeaking}
+              >
+                Stop
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Compact waveform + voice command box when user is on History / Budgets / Reports */}
+        {showFullControls && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            {isListening && (
+              <div aria-hidden="true" style={{ display: 'flex', alignItems: 'center', gap: '3px', height: '28px' }}>
+                {waveformBars.slice(0, 12).map((b, idx) => (
+                  <span
+                    key={idx}
+                    style={{
+                      width: '5px',
+                      height: `${Math.round(b * 26)}px`,
+                      minHeight: '4px',
+                      borderRadius: '999px',
+                      background: 'var(--red)',
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flex: 1, gap: '8px', minWidth: '240px' }}>
+              <input
+                type="text"
+                className="input-lg"
+                style={{ minHeight: '46px', padding: '6px 12px', fontSize: '16px' }}
+                placeholder='Say or type any step (e.g. "Food budget 5000 karo", "Doodh log karo", "Home kholo")'
+                aria-label="Global voice guide command"
+                value={quickCmd}
+                onChange={(e) => setQuickCmd(e.target.value)}
+              />
+              <button type="submit" className="btn btn-primary" style={{ minHeight: '46px', padding: '6px 14px' }}>
+                <Send size={18} aria-hidden="true" />
+                Go
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
+
+      {/* Spoken Delete Confirmation Card */}
+      {pendingDeleteTx && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm Delete Transaction"
+          className="card"
+          style={{
+            borderColor: 'var(--red)',
+            borderWidth: '3px',
+            background: 'var(--red-light)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Trash2 size={24} color="#DC2626" aria-hidden="true" />
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '19px', color: '#991B1B' }}>
+                Delete &ldquo;{pendingDeleteTx.item}&rdquo; ({formatINR(pendingDeleteTx.amount)})?
+              </div>
+              <div style={{ fontSize: '16px', fontWeight: 600 }}>
+                Say &ldquo;Haan&rdquo; to delete or &ldquo;Nahi&rdquo; to keep it.
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '10px' }}>
+            <button type="button" className="btn btn-danger" style={{ minHeight: '48px' }} onClick={onConfirmDelete}>
+              Haan, Delete
+            </button>
+            <button type="button" className="btn btn-secondary" style={{ minHeight: '48px' }} onClick={onCancelDelete}>
+              Nahi
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

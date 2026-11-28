@@ -1,0 +1,385 @@
+import { describe, expect, it } from 'vitest';
+import {
+  answerFinancialQuery,
+  computeTimeRangeCashflow,
+  evaluateBudgetAlerts,
+} from './budgetAndQueries';
+import {
+  normalizeNumberWords,
+  parseLoginVoiceCommand,
+  parseVoiceInput,
+} from './voiceParser';
+import type { Transaction } from '../types';
+import { DEFAULT_BUDGETS } from '../constants';
+
+const FIXED_NOW = new Date(2026, 10, 25, 11, 0, 0); // 2026-11-25
+
+describe('normalizeNumberWords', () => {
+  it('converts Hindi/Hinglish compound numbers and colloquial fractions', () => {
+    expect(normalizeNumberWords('ek sau bees')).toBe('120');
+    expect(normalizeNumberWords('dhai sau')).toBe('250');
+    expect(normalizeNumberWords('dedh sau')).toBe('150');
+    expect(normalizeNumberWords('sawa sau')).toBe('125');
+    expect(normalizeNumberWords('paune sau')).toBe('75');
+    expect(normalizeNumberWords('sadhe teen sau')).toBe('350');
+    expect(normalizeNumberWords('do hazar paanch sau')).toBe('2500');
+    expect(normalizeNumberWords('sau rupaye')).toBe('100 rupaye');
+  });
+});
+
+describe('parseVoiceInput', () => {
+  it('parses Hinglish multi-item sentence with conversational fillers', () => {
+    const res = parseVoiceInput('Arre aaj sabzi pe 120 aur auto ka 60 diya', { now: FIXED_NOW });
+    expect(res.kind).toBe('expenses');
+    if (res.kind === 'expenses') {
+      expect(res.language).toBe('Hinglish');
+      expect(res.items).toHaveLength(2);
+      expect(res.items[0]).toMatchObject({ item: 'Sabzi', amount: 120, category: 'Food', date: '2026-11-25' });
+      expect(res.items[1]).toMatchObject({ item: 'Auto', amount: 60, category: 'Transport', date: '2026-11-25' });
+    }
+  });
+
+  it('parses regional Gujarati/Rajasthani terms and phonetic numbers', () => {
+    const res = parseVoiceInput('Aaje shaak ke ek sau bees aur riksha na chalis rupaye', { now: FIXED_NOW });
+    expect(res.kind).toBe('expenses');
+    if (res.kind === 'expenses') {
+      expect(res.language).toBe('Gujarati');
+      expect(res.items).toHaveLength(2);
+      expect(res.items[0]).toMatchObject({ item: 'Shaak', amount: 120, category: 'Food' });
+      expect(res.items[1]).toMatchObject({ item: 'Riksha', amount: 40, category: 'Transport' });
+    }
+  });
+
+  it('parses Devanagari Hindi input with dhai sau', () => {
+    const res = parseVoiceInput('दवाई का ढाई सौ रुपये खर्च हुआ', { now: FIXED_NOW });
+    expect(res.kind).toBe('expenses');
+    if (res.kind === 'expenses') {
+      expect(res.language).toBe('Hindi');
+      expect(res.items[0]).toMatchObject({ item: 'Dawai', amount: 250, category: 'Medical' });
+    }
+  });
+
+  it('handles confirmation loop yes, cancel, and item-specific correction', () => {
+    const yes = parseVoiceInput('Haan save kar do', { awaitingConfirmation: true });
+    expect(yes.kind).toBe('confirm_yes');
+
+    const corr = parseVoiceInput('Nahi, sabzi 150 tha', { awaitingConfirmation: true });
+    expect(corr.kind).toBe('confirm_correction');
+    if (corr.kind === 'confirm_correction') {
+      expect(corr.itemName).toBe('Sabzi');
+      expect(corr.amount).toBe(150);
+    }
+
+    const cancel = parseVoiceInput('Radd karo', { awaitingConfirmation: true });
+    expect(cancel.kind).toBe('confirm_cancel');
+  });
+
+  it('parses navigation and report narration commands', () => {
+    expect(parseVoiceInput('Budget kholo')).toMatchObject({ kind: 'navigate', tab: 'budgets' });
+    expect(parseVoiceInput('History dikhao')).toMatchObject({ kind: 'navigate', tab: 'history' });
+    expect(parseVoiceInput('Report dikhao aur suna do')).toMatchObject({
+      kind: 'navigate',
+      tab: 'reports',
+      readReport: true,
+    });
+  });
+
+  it('parses conversational queries for weekly spend and category budget', () => {
+    expect(parseVoiceInput('Is hafte kitna kharch hua?')).toMatchObject({
+      kind: 'query',
+      queryType: 'week',
+    });
+    expect(parseVoiceInput('Food budget kitna bacha hai?')).toMatchObject({
+      kind: 'query',
+      queryType: 'category_budget',
+      category: 'Food',
+    });
+  });
+
+  it('parses time-period cashflow queries for yesterday, last week, last month, and last N days', () => {
+    expect(parseVoiceInput('Last week cashflow dikhao')).toMatchObject({
+      kind: 'cashflow_history',
+      timeRange: { kind: 'last_week' },
+    });
+    expect(parseVoiceInput('Pichle mahine ka cashflow batao')).toMatchObject({
+      kind: 'cashflow_history',
+      timeRange: { kind: 'last_month' },
+    });
+    expect(parseVoiceInput('Yesterday cashflow kitna tha?')).toMatchObject({
+      kind: 'cashflow_history',
+      timeRange: { kind: 'yesterday' },
+    });
+    expect(parseVoiceInput('Last ten days ka cashflow dikhao')).toMatchObject({
+      kind: 'cashflow_history',
+      timeRange: { kind: 'last_n_days', days: 10 },
+    });
+    expect(parseVoiceInput('Pichle 15 din ka hisab batao')).toMatchObject({
+      kind: 'cashflow_history',
+      timeRange: { kind: 'last_n_days', days: 15 },
+    });
+    // Still parses yesterday expense logging rather than treating it as a query
+    expect(parseVoiceInput('Kal sabzi pe 120 diya', { now: FIXED_NOW })).toMatchObject({
+      kind: 'expenses',
+    });
+  });
+
+  it('parses full voice-guided actions across budgets, recurring, history, help, and logout', () => {
+    expect(parseVoiceInput('Food budget 5000 karo')).toMatchObject({
+      kind: 'set_budget',
+      category: 'Food',
+      amount: 5000,
+    });
+    expect(parseVoiceInput('Doodh log karo')).toMatchObject({
+      kind: 'log_recurring',
+      keyword: 'doodh',
+    });
+    expect(parseVoiceInput('Sirf Transport dikhao')).toMatchObject({
+      kind: 'filter_history_category',
+      category: 'Transport',
+    });
+    expect(parseVoiceInput('Sab dikhao')).toMatchObject({
+      kind: 'filter_history_category',
+      category: 'All',
+    });
+    expect(parseVoiceInput('Aakhri kharch delete karo')).toMatchObject({
+      kind: 'delete_history_item',
+      target: 'last',
+    });
+    expect(parseVoiceInput('Madad')).toMatchObject({ kind: 'voice_help' });
+    expect(parseVoiceInput('Roko')).toMatchObject({ kind: 'stop_speaking' });
+    expect(parseVoiceInput('Voice guide band karo')).toMatchObject({
+      kind: 'toggle_guide',
+      enabled: false,
+    });
+    expect(parseVoiceInput('Logout karo')).toMatchObject({ kind: 'logout' });
+  });
+
+  it('parses login screen voice steps one value at a time (mobile -> pin -> name -> email -> otp)', () => {
+    // Step 1: When mobile is not entered yet, only accepts 10-digit mobile number
+    expect(
+      parseLoginVoiceCommand('Mera number 9876543210 hai', {
+        hasMobile: false,
+        hasPin: false,
+        hasName: false,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({
+      kind: 'mobile',
+      mobile: '9876543210',
+    });
+    expect(
+      parseLoginVoiceCommand('1234', {
+        hasMobile: false,
+        hasPin: false,
+        hasName: false,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({ kind: 'unclear' });
+
+    // Step 2: When mobile is entered, only accepts 4-digit PIN
+    expect(
+      parseLoginVoiceCommand('PIN 4321', {
+        hasMobile: true,
+        hasPin: false,
+        hasName: false,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({
+      kind: 'pin',
+      pin: '4321',
+    });
+    expect(
+      parseLoginVoiceCommand('9876543210', {
+        hasMobile: true,
+        hasPin: false,
+        hasName: false,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({ kind: 'unclear' });
+
+    // Step 3: When mobile + PIN are entered, asks and accepts user name
+    expect(
+      parseLoginVoiceCommand('Mera naam Ramesh hai', {
+        hasMobile: true,
+        hasPin: true,
+        hasName: false,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({
+      kind: 'name',
+      name: 'Ramesh',
+    });
+    expect(
+      parseLoginVoiceCommand('1234', {
+        hasMobile: true,
+        hasPin: true,
+        hasName: false,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({ kind: 'unclear' });
+
+    // Step 4: When name is entered, asks and accepts spoken or typed email
+    expect(
+      parseLoginVoiceCommand('yash at gmail dot com', {
+        hasMobile: true,
+        hasPin: true,
+        hasName: true,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({
+      kind: 'email',
+      email: 'yash@gmail.com',
+    });
+    expect(
+      parseLoginVoiceCommand('invalid email', {
+        hasMobile: true,
+        hasPin: true,
+        hasName: true,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({ kind: 'unclear' });
+
+    // Step 5: When Email OTP is sent, accepts 6-digit OTP or resend
+    expect(
+      parseLoginVoiceCommand('OTP 567890', {
+        hasMobile: true,
+        hasPin: true,
+        hasName: true,
+        hasEmail: true,
+        hasOtpSent: true,
+      }),
+    ).toEqual({
+      kind: 'otp',
+      otp: '567890',
+    });
+    expect(
+      parseLoginVoiceCommand('1234', {
+        hasMobile: true,
+        hasPin: true,
+        hasName: true,
+        hasEmail: true,
+        hasOtpSent: true,
+      }),
+    ).toEqual({ kind: 'unclear' });
+    expect(
+      parseLoginVoiceCommand('Resend OTP', {
+        hasMobile: true,
+        hasPin: true,
+        hasName: true,
+        hasEmail: true,
+        hasOtpSent: true,
+      }),
+    ).toEqual({ kind: 'resend_otp' });
+  });
+
+  it('does not guess when amount is missing or speech is noisy', () => {
+    const missingAmt = parseVoiceInput('Sabzi pe diya');
+    expect(missingAmt.kind).toBe('unclear_noise');
+
+    const fillerOnly = parseVoiceInput('Arre umm haanji');
+    expect(fillerOnly.kind).toBe('unclear_noise');
+
+    const unknown = parseVoiceInput('Aaj mausam bahut accha lag raha hai');
+    expect(unknown.kind).toBe('unrecognized');
+  });
+});
+
+describe('budgetAndQueries', () => {
+  const sampleTx: Transaction[] = [
+    {
+      id: '1',
+      item: 'Sabzi',
+      amount: 3200,
+      category: 'Food',
+      date: '2026-11-25',
+      createdAt: '2026-11-25T10:00:00Z',
+      source: 'voice',
+    },
+    {
+      id: '2',
+      item: 'Auto',
+      amount: 2100,
+      category: 'Transport',
+      date: '2026-11-24',
+      createdAt: '2026-11-24T10:00:00Z',
+      source: 'voice',
+    },
+  ];
+
+  it('triggers 80% warning and 100%+ exceeded alerts', () => {
+    const alerts = evaluateBudgetAlerts(sampleTx, DEFAULT_BUDGETS, ['Food', 'Transport'], FIXED_NOW);
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0]).toMatchObject({
+      category: 'Food',
+      level: 'warning',
+      percentage: 80,
+      spokenMessage: 'Savdhaan! Aapka Food budget 80 pratishat kharch ho chuka hai.',
+    });
+    expect(alerts[1]).toMatchObject({
+      category: 'Transport',
+      level: 'exceeded',
+      spokenMessage: 'Chetavni! Aapka Transport budget poora ho chuka hai.',
+    });
+  });
+
+  it('answers weekly and remaining budget queries accurately', () => {
+    const weekAns = answerFinancialQuery('week', sampleTx, DEFAULT_BUDGETS, undefined, FIXED_NOW);
+    expect(weekAns.headlineValue).toBe('₹5,300');
+
+    const foodAns = answerFinancialQuery('category_budget', sampleTx, DEFAULT_BUDGETS, 'Food', FIXED_NOW);
+    expect(foodAns.headlineValue).toBe('₹800');
+  });
+
+  it('computes cashflow totals for yesterday, last week, last month, and last N days', () => {
+    // FIXED_NOW is Wednesday 2026-11-25
+    // Last week (Mon-Sun) = 2026-11-16 to 2026-11-22
+    // Last month = 2026-10-01 to 2026-10-31
+    const periodTx: Transaction[] = [
+      ...sampleTx,
+      {
+        id: 'lw-1',
+        item: 'Rashan',
+        amount: 650,
+        category: 'Groceries',
+        date: '2026-11-18',
+        createdAt: '2026-11-18T10:00:00Z',
+        source: 'manual',
+      },
+      {
+        id: 'lm-1',
+        item: 'House Rent',
+        amount: 8000,
+        category: 'Bills',
+        date: '2026-10-15',
+        createdAt: '2026-10-15T10:00:00Z',
+        source: 'recurring',
+      },
+    ];
+
+    const yest = computeTimeRangeCashflow(periodTx, { kind: 'yesterday' }, FIXED_NOW);
+    expect(yest.totalAmount).toBe(2100);
+    expect(yest.count).toBe(1);
+    expect(yest.spokenText).toContain('2100 rupaye');
+
+    const lastWeek = computeTimeRangeCashflow(periodTx, { kind: 'last_week' }, FIXED_NOW);
+    expect(lastWeek.totalAmount).toBe(650);
+    expect(lastWeek.count).toBe(1);
+
+    const lastMonth = computeTimeRangeCashflow(periodTx, { kind: 'last_month' }, FIXED_NOW);
+    expect(lastMonth.totalAmount).toBe(8000);
+    expect(lastMonth.count).toBe(1);
+
+    const last10Days = computeTimeRangeCashflow(periodTx, { kind: 'last_n_days', days: 10 }, FIXED_NOW);
+    // 2026-11-16 to 2026-11-25 includes 3200 + 2100 + 650 = 5950
+    expect(last10Days.totalAmount).toBe(5950);
+    expect(last10Days.count).toBe(3);
+  });
+});

@@ -1,0 +1,512 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+  confidence: number;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  length: number;
+  [index: number]: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike extends Event {
+  resultIndex: number;
+  results: {
+    length: number;
+    [index: number]: SpeechRecognitionResultLike;
+  };
+}
+
+interface SpeechRecognitionErrorEventLike extends Event {
+  error: string;
+}
+
+interface SpeechRecognitionLike extends EventTarget {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((ev: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+export interface SpeechSegment {
+  id: string;
+  text: string;
+}
+
+export interface UseVoiceEngineOptions {
+  onFinalTranscript: (transcript: string, avgAmbientRms: number) => void;
+  onLowClarity?: () => void;
+}
+
+const DEFAULT_BARS = new Array<number>(20).fill(0.12);
+
+export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngineOptions) {
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [interimTranscript, setInterimTranscript] = useState('');
+  const [waveformBars, setWaveformBars] = useState<number[]>(DEFAULT_BARS);
+  const [micError, setMicError] = useState<string | null>(null);
+  const [noiseLevel, setNoiseLevel] = useState<'quiet' | 'moderate' | 'loud'>('quiet');
+  const [recognitionLang, setRecognitionLang] = useState<'hi-IN' | 'en-IN'>('hi-IN');
+  const [isMicMuted, setIsMicMuted] = useState(false);
+  const [isAssistantMuted, setIsAssistantMuted] = useState(false);
+
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const rmsSamplesRef = useRef<number[]>([]);
+  const gotFinalRef = useRef(false);
+  const manualStopRef = useRef(false);
+  const sequenceCancelledRef = useRef(false);
+  const isMicMutedRef = useRef(false);
+  const isAssistantMutedRef = useRef(false);
+
+  const onFinalRef = useRef(onFinalTranscript);
+  const onLowClarityRef = useRef(onLowClarity);
+  useEffect(() => {
+    onFinalRef.current = onFinalTranscript;
+    onLowClarityRef.current = onLowClarity;
+    isMicMutedRef.current = isMicMuted;
+    isAssistantMutedRef.current = isAssistantMuted;
+  }, [onFinalTranscript, onLowClarity, isMicMuted, isAssistantMuted]);
+
+  const speechSupported = typeof window !== 'undefined' && getSpeechRecognitionCtor() !== null;
+  const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+  const stopAudioMonitor = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => undefined);
+      audioCtxRef.current = null;
+    }
+    setWaveformBars(DEFAULT_BARS);
+  }, []);
+
+  const stopListening = useCallback(() => {
+    manualStopRef.current = true;
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore if already stopped
+      }
+      recognitionRef.current = null;
+    }
+    stopAudioMonitor();
+    setIsListening(false);
+  }, [stopAudioMonitor]);
+
+  const stopSpeaking = useCallback(() => {
+    sequenceCancelledRef.current = true;
+    if (ttsSupported) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+  }, [ttsSupported]);
+
+  const startAudioMonitor = useCallback(async () => {
+    if (!navigator.mediaDevices?.getUserMedia) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          noiseSuppression: true,
+          echoCancellation: true,
+          autoGainControl: true,
+        },
+      });
+      streamRef.current = stream;
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.78;
+      source.connect(analyser);
+
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+      const timeData = new Uint8Array(analyser.fftSize);
+      rmsSamplesRef.current = [];
+
+      const update = () => {
+        if (!audioCtxRef.current) return;
+        analyser.getByteFrequencyData(freqData);
+        analyser.getByteTimeDomainData(timeData);
+
+        let sumSq = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const norm = (timeData[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / timeData.length);
+        rmsSamplesRef.current.push(rms);
+        if (rmsSamplesRef.current.length > 120) {
+          rmsSamplesRef.current.shift();
+        }
+
+        if (rms > 0.22) setNoiseLevel('loud');
+        else if (rms > 0.08) setNoiseLevel('moderate');
+        else setNoiseLevel('quiet');
+
+        const bars: number[] = [];
+        const step = Math.max(1, Math.floor(freqData.length / 20));
+        for (let i = 0; i < 20; i++) {
+          const val = freqData[Math.min(freqData.length - 1, i * step)] / 255;
+          bars.push(Math.max(0.12, Math.min(1, val * 1.35)));
+        }
+        setWaveformBars(bars);
+        rafRef.current = requestAnimationFrame(update);
+      };
+
+      rafRef.current = requestAnimationFrame(update);
+    } catch {
+      // Fallback animated waveform when getUserMedia is unavailable in headless/restricted contexts
+      let phase = 0;
+      const tick = () => {
+        phase += 0.25;
+        const bars = Array.from({ length: 20 }, (_, i) =>
+          0.18 + 0.35 * Math.abs(Math.sin(phase + i * 0.45)),
+        );
+        setWaveformBars(bars);
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    }
+  }, []);
+
+  const startListening = useCallback(() => {
+    if (isMicMutedRef.current) {
+      return;
+    }
+    setMicError(null);
+    stopSpeaking();
+
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) {
+      setMicError(
+        'Live microphone speech recognition is not supported in this browser. Use the quick voice box below or Chrome/Edge.',
+      );
+      return;
+    }
+
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.abort();
+      } catch {
+        // ignore
+      }
+    }
+
+    gotFinalRef.current = false;
+    manualStopRef.current = false;
+    setInterimTranscript('');
+
+    const recognition = new Ctor();
+    recognition.lang = recognitionLang;
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      let interim = '';
+      let finalStr = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        const text = res[0]?.transcript ?? '';
+        if (res.isFinal) {
+          finalStr += `${text} `;
+        } else {
+          interim += text;
+        }
+      }
+
+      if (interim) {
+        setInterimTranscript(interim.trim());
+      }
+
+      if (finalStr.trim()) {
+        gotFinalRef.current = true;
+        setInterimTranscript(finalStr.trim());
+        const samples = rmsSamplesRef.current;
+        const avgRms = samples.length > 0 ? samples.reduce((a, b) => a + b, 0) / samples.length : 0.05;
+        stopAudioMonitor();
+        setIsListening(false);
+        onFinalRef.current(finalStr.trim(), avgRms);
+      }
+    };
+
+    recognition.onerror = (event) => {
+      gotFinalRef.current = true; // prevent onend from double-firing onLowClarity
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        setMicError('Microphone permission denied. Please allow mic access or use the quick text bar below.');
+      } else if (event.error === 'no-speech' || event.error === 'audio-capture') {
+        onLowClarityRef.current?.();
+      } else if (event.error !== 'aborted') {
+        setMicError(`Voice capture paused (${event.error}). You can try again or type below.`);
+      }
+      stopAudioMonitor();
+      setIsListening(false);
+    };
+
+    recognition.onend = () => {
+      stopAudioMonitor();
+      setIsListening(false);
+      if (!gotFinalRef.current && !manualStopRef.current && !isMicMutedRef.current) {
+        // Speech cut off without recognizable words
+        onLowClarityRef.current?.();
+      }
+    };
+
+    recognitionRef.current = recognition;
+    setIsListening(true);
+    void startAudioMonitor();
+
+    try {
+      recognition.start();
+    } catch {
+      stopAudioMonitor();
+      setIsListening(false);
+      setMicError('Could not start microphone. Please try again.');
+    }
+  }, [recognitionLang, startAudioMonitor, stopAudioMonitor, stopSpeaking]);
+
+  const pickIndianVoice = useCallback((): SpeechSynthesisVoice | null => {
+    if (!ttsSupported) return null;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return null;
+    return (
+      voices.find((v) => v.lang.toLowerCase() === 'hi-in') ||
+      voices.find((v) => v.lang.toLowerCase() === 'en-in') ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('hi')) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('en')) ||
+      voices[0]
+    );
+  }, [ttsSupported]);
+
+  const speak = useCallback(
+    (text: string, options?: { listenAfter?: boolean; onDone?: () => void }) => {
+      if (isAssistantMutedRef.current) {
+        options?.onDone?.();
+        return;
+      }
+      if (!ttsSupported || !text.trim()) {
+        options?.onDone?.();
+        if (options?.listenAfter && speechSupported && !isMicMutedRef.current) {
+          startListening();
+        }
+        return;
+      }
+
+      // Pause recognition while TTS speaks to avoid echo
+      if (recognitionRef.current) {
+        manualStopRef.current = true;
+        try {
+          recognitionRef.current.abort();
+        } catch {
+          // ignore
+        }
+        stopAudioMonitor();
+        setIsListening(false);
+      }
+
+      sequenceCancelledRef.current = false;
+      window.speechSynthesis.cancel();
+
+      const utterance = new SpeechSynthesisUtterance(text);
+      const voice = pickIndianVoice();
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+      } else {
+        utterance.lang = 'hi-IN';
+      }
+      utterance.rate = 0.95;
+      utterance.pitch = 1.0;
+
+      setIsSpeaking(true);
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        setIsSpeaking(false);
+        options?.onDone?.();
+        if (
+          options?.listenAfter &&
+          !sequenceCancelledRef.current &&
+          !isAssistantMutedRef.current &&
+          !isMicMutedRef.current &&
+          speechSupported
+        ) {
+          setTimeout(() => {
+            if (!isMicMutedRef.current && !isAssistantMutedRef.current) startListening();
+          }, 220);
+        }
+      };
+
+      utterance.onend = finish;
+      utterance.onerror = finish;
+      window.speechSynthesis.speak(utterance);
+
+      // Safety fallback in case browser TTS doesn't fire onend in headless environments
+      const estimatedMs = Math.min(14000, Math.max(2500, text.length * 75));
+      window.setTimeout(() => {
+        if (!settled && !window.speechSynthesis.speaking) {
+          finish();
+        }
+      }, estimatedMs);
+    },
+    [pickIndianVoice, speechSupported, startListening, stopAudioMonitor, ttsSupported],
+  );
+
+  const speakSequence = useCallback(
+    (
+      segments: SpeechSegment[],
+      onSegmentActive: (segmentId: string | null) => void,
+      onComplete?: () => void,
+    ) => {
+      if (!segments.length || isAssistantMutedRef.current) {
+        onSegmentActive(null);
+        onComplete?.();
+        return;
+      }
+
+      stopSpeaking();
+      sequenceCancelledRef.current = false;
+
+      if (!ttsSupported) {
+        // Visual step-through fallback when SpeechSynthesis is unavailable
+        let idx = 0;
+        setIsSpeaking(true);
+        const step = () => {
+          if (sequenceCancelledRef.current || idx >= segments.length) {
+            setIsSpeaking(false);
+            onSegmentActive(null);
+            onComplete?.();
+            return;
+          }
+          onSegmentActive(segments[idx].id);
+          idx++;
+          window.setTimeout(step, 1600);
+        };
+        step();
+        return;
+      }
+
+      let index = 0;
+      setIsSpeaking(true);
+
+      const speakNext = () => {
+        if (sequenceCancelledRef.current || index >= segments.length) {
+          setIsSpeaking(false);
+          onSegmentActive(null);
+          onComplete?.();
+          return;
+        }
+        const seg = segments[index];
+        onSegmentActive(seg.id);
+
+        const utt = new SpeechSynthesisUtterance(seg.text);
+        const voice = pickIndianVoice();
+        if (voice) {
+          utt.voice = voice;
+          utt.lang = voice.lang;
+        } else {
+          utt.lang = 'hi-IN';
+        }
+        utt.rate = 0.95;
+
+        let advanced = false;
+        const advance = () => {
+          if (advanced) return;
+          advanced = true;
+          index++;
+          speakNext();
+        };
+
+        utt.onend = advance;
+        utt.onerror = advance;
+        window.speechSynthesis.speak(utt);
+      };
+
+      speakNext();
+    },
+    [pickIndianVoice, stopSpeaking, ttsSupported],
+  );
+
+  const toggleMicMute = useCallback(() => {
+    setIsMicMuted((prev) => {
+      const next = !prev;
+      isMicMutedRef.current = next;
+      if (next) {
+        stopListening();
+      }
+      return next;
+    });
+  }, [stopListening]);
+
+  const toggleAssistantMute = useCallback(() => {
+    setIsAssistantMuted((prev) => {
+      const next = !prev;
+      isAssistantMutedRef.current = next;
+      if (next) {
+        stopSpeaking();
+      }
+      return next;
+    });
+  }, [stopSpeaking]);
+
+  useEffect(() => {
+    return () => {
+      stopListening();
+      stopSpeaking();
+    };
+  }, [stopListening, stopSpeaking]);
+
+  return {
+    speechSupported,
+    ttsSupported,
+    isListening,
+    isSpeaking,
+    isMicMuted,
+    isAssistantMuted,
+    toggleMicMute,
+    toggleAssistantMute,
+    interimTranscript,
+    waveformBars,
+    micError,
+    noiseLevel,
+    recognitionLang,
+    setRecognitionLang,
+    startListening,
+    stopListening,
+    speak,
+    speakSequence,
+    stopSpeaking,
+  };
+}

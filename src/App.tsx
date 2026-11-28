@@ -1,0 +1,1074 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, History, LogOut, Mic, Wallet } from 'lucide-react';
+import { BudgetsTab } from './components/BudgetsTab';
+import { HistoryTab } from './components/HistoryTab';
+import { LoginScreen } from './components/LoginScreen';
+import { ReportsTab } from './components/ReportsTab';
+import { VoiceGuideBar } from './components/VoiceGuideBar';
+import { VoiceHomeTab } from './components/VoiceHomeTab';
+import { useVoiceEngine } from './hooks/useVoiceEngine';
+import type {
+  CashflowSummary,
+  Category,
+  DetectedLanguage,
+  HistoryTimeRange,
+  PendingExpense,
+  QueryAnswer,
+  RecurringExpense,
+  TabId,
+  Transaction,
+  UserData,
+  UserProfile,
+} from './types';
+import {
+  answerFinancialQuery,
+  computeTimeRangeCashflow,
+  evaluateBudgetAlerts,
+  getMonthTotalSpend,
+  getTodayTotalSpend,
+} from './utils/budgetAndQueries';
+import { getTodayISO } from './utils/dateUtils';
+import { sendEmailOtp, verifyEmailOtp } from './utils/emailOtp';
+import {
+  createInitialUserData,
+  getStoredSession,
+  loadUserData,
+  loginWithMobilePin,
+  saveSession,
+  saveUserData,
+  verifyMobilePinCredentials,
+} from './utils/storage';
+import {
+  buildOtpSentSpeech,
+  getTabGuidePrompt,
+  LOGIN_GUIDE_PROMPTS,
+} from './utils/voiceGuidePrompts';
+import {
+  buildConfirmationSpeech,
+  parseLoginVoiceCommand,
+  parseVoiceInput,
+} from './utils/voiceParser';
+
+export function App() {
+  const [profile, setProfile] = useState<UserProfile | null>(() => getStoredSession());
+  const [userData, setUserData] = useState<UserData>(() =>
+    profile ? loadUserData(profile.id) : createInitialUserData(true),
+  );
+  const [activeTab, setActiveTab] = useState<TabId>('home');
+
+  // Voice conversation state
+  const [pendingItems, setPendingItems] = useState<PendingExpense[]>([]);
+  const [lastTranscript, setLastTranscript] = useState('');
+  const [detectedLanguage, setDetectedLanguage] = useState<DetectedLanguage | null>(null);
+  const [assistantMessage, setAssistantMessage] = useState('');
+  const [noiseWarning, setNoiseWarning] = useState(false);
+  const [queryAnswer, setQueryAnswer] = useState<QueryAnswer | null>(null);
+  const [autoReadTrigger, setAutoReadTrigger] = useState(0);
+  const [historyTimeRange, setHistoryTimeRange] = useState<HistoryTimeRange>({ kind: 'all' });
+  const [historyCategoryFilter, setHistoryCategoryFilter] = useState<Category | 'All'>('All');
+  const [voiceGuideEnabled, setVoiceGuideEnabled] = useState(true);
+  const [pendingDeleteTx, setPendingDeleteTx] = useState<Transaction | null>(null);
+
+  // Voice-guided login state
+  const [loginMobile, setLoginMobile] = useState('');
+  const [loginPin, setLoginPin] = useState('');
+  const [loginName, setLoginName] = useState('');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginOtpInput, setLoginOtpInput] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginVoiceFeedback, setLoginVoiceFeedback] = useState('');
+
+  const cashflowSummary = useMemo<CashflowSummary | null>(() => {
+    if (historyTimeRange.kind === 'all') return null;
+    return computeTimeRangeCashflow(userData.transactions, historyTimeRange);
+  }, [userData.transactions, historyTimeRange]);
+
+  // Refs for stable voice callbacks
+  const pendingRef = useRef<PendingExpense[]>([]);
+  const userDataRef = useRef<UserData>(userData);
+  const profileRef = useRef<UserProfile | null>(profile);
+  const activeTabRef = useRef<TabId>(activeTab);
+  const voiceGuideRef = useRef(voiceGuideEnabled);
+  const pendingDeleteRef = useRef<Transaction | null>(pendingDeleteTx);
+  const loginStateRef = useRef({
+    mobile: loginMobile,
+    pin: loginPin,
+    name: loginName,
+    email: loginEmail,
+    otpInput: loginOtpInput,
+    otpSent,
+  });
+
+  useEffect(() => {
+    pendingRef.current = pendingItems;
+    userDataRef.current = userData;
+    profileRef.current = profile;
+    activeTabRef.current = activeTab;
+    voiceGuideRef.current = voiceGuideEnabled;
+    pendingDeleteRef.current = pendingDeleteTx;
+    loginStateRef.current = {
+      mobile: loginMobile,
+      pin: loginPin,
+      name: loginName,
+      email: loginEmail,
+      otpInput: loginOtpInput,
+      otpSent,
+    };
+  }, [
+    pendingItems,
+    userData,
+    profile,
+    activeTab,
+    voiceGuideEnabled,
+    pendingDeleteTx,
+    loginMobile,
+    loginPin,
+    loginName,
+    loginEmail,
+    loginOtpInput,
+    otpSent,
+  ]);
+
+  useEffect(() => {
+    if (profile) {
+      saveUserData(profile.id, userData);
+    }
+  }, [profile, userData]);
+
+  const activeAlerts = useMemo(
+    () => evaluateBudgetAlerts(userData.transactions, userData.budgets),
+    [userData.transactions, userData.budgets],
+  );
+
+  const todayTotal = useMemo(
+    () => getTodayTotalSpend(userData.transactions),
+    [userData.transactions],
+  );
+
+  const monthTotal = useMemo(
+    () => getMonthTotalSpend(userData.transactions),
+    [userData.transactions],
+  );
+
+  const handleLowClarity = useCallback(() => {
+    if (!profileRef.current) {
+      const st = loginStateRef.current;
+      const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(st.email.trim());
+      const loginPrompt =
+        st.otpSent
+          ? LOGIN_GUIDE_PROMPTS.repeatOtp
+          : st.mobile.length < 10
+            ? LOGIN_GUIDE_PROMPTS.repeatMobile
+            : st.pin.length < 4
+              ? LOGIN_GUIDE_PROMPTS.repeatPin
+              : st.name.trim().length < 2
+                ? LOGIN_GUIDE_PROMPTS.repeatName
+                : !hasValidEmail
+                  ? LOGIN_GUIDE_PROMPTS.repeatEmail
+                  : LOGIN_GUIDE_PROMPTS.repeatOtp;
+      setLoginVoiceFeedback(loginPrompt);
+      voiceSpeakRef.current(loginPrompt, { listenAfter: true });
+      return;
+    }
+    setNoiseWarning(true);
+    const msg = 'Awaaz saaf nahi aayi. Kripya phir se bolein.';
+    setAssistantMessage(msg);
+    voiceSpeakRef.current('Maaf kijiye, awaaz saaf nahi aayi. Kripya phir se bolein.');
+  }, []);
+
+  const voiceSpeakRef = useRef<(text: string, opts?: { listenAfter?: boolean }) => void>(() => {});
+  const voiceStopSpeakRef = useRef<() => void>(() => {});
+
+  const commitPendingExpenses = useCallback((itemsToSave: PendingExpense[], rawTranscript?: string) => {
+    if (itemsToSave.length === 0) return;
+
+    const newTransactions: Transaction[] = itemsToSave.map((item) => ({
+      id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      item: item.item,
+      amount: Math.round(item.amount),
+      category: item.category,
+      date: item.date || getTodayISO(),
+      createdAt: new Date().toISOString(),
+      rawTranscript,
+      source: 'voice',
+    }));
+
+    const nextTransactions = [...newTransactions, ...userDataRef.current.transactions];
+    setUserData((prev) => ({
+      ...prev,
+      transactions: nextTransactions,
+    }));
+    setPendingItems([]);
+
+    const savedCategories = itemsToSave.map((i) => i.category);
+    const alerts = evaluateBudgetAlerts(nextTransactions, userDataRef.current.budgets, savedCategories);
+
+    if (alerts.length > 0) {
+      const alertSpeech = alerts.map((a) => a.spokenMessage).join(' ');
+      const fullReply = `Save ho gaya. ${alertSpeech}`;
+      setAssistantMessage(fullReply);
+      voiceSpeakRef.current(fullReply);
+    } else {
+      setAssistantMessage('Save ho gaya.');
+      voiceSpeakRef.current('Save ho gaya.');
+    }
+  }, []);
+
+  const handleLoginSuccess = useCallback((loggedProfile: UserProfile, speakWelcome = true) => {
+    setProfile(loggedProfile);
+    setUserData(loadUserData(loggedProfile.id));
+    setActiveTab('home');
+    setPendingItems([]);
+    setPendingDeleteTx(null);
+    setQueryAnswer(null);
+    setLoginError(null);
+    const welcome = `Namaste ${loggedProfile.name}! ${getTabGuidePrompt('home').spokenGuide}`;
+    setAssistantMessage(welcome);
+    if (speakWelcome && voiceGuideRef.current) {
+      voiceSpeakRef.current(welcome);
+    }
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    saveSession(null);
+    setProfile(null);
+    setPendingItems([]);
+    setPendingDeleteTx(null);
+    setLoginPin('');
+    setLoginOtpInput('');
+    setOtpSent(false);
+    setLoginError(null);
+    setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askMobile);
+  }, []);
+
+  const issueOtpForLogin = useCallback(
+    async (mobile: string, pin: string, name: string, email: string) => {
+      const credCheck = verifyMobilePinCredentials(mobile, pin);
+      if (!credCheck.ok) {
+        setLoginError(credCheck.error);
+        setLoginVoiceFeedback(credCheck.error);
+        voiceSpeakRef.current(credCheck.error, { listenAfter: true });
+        return false;
+      }
+      const cleanName = name.trim();
+      if (cleanName.length < 2) {
+        const msg = 'Kripya apna naam dalein (Please enter your name).';
+        setLoginError(msg);
+        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askName);
+        voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askName, { listenAfter: true });
+        return false;
+      }
+      const cleanEmail = email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+        const msg = 'Kripya sahi email address dalein (Enter a valid email address).';
+        setLoginError(msg);
+        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askEmail);
+        voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askEmail, { listenAfter: true });
+        return false;
+      }
+
+      setOtpSending(true);
+      setLoginError(null);
+      setLoginVoiceFeedback(`Aapke email ${cleanEmail} par OTP bhej rahe hain...`);
+      try {
+        const res = await sendEmailOtp(cleanEmail, cleanName);
+        if (!res.ok) {
+          const errMsg = res.error || 'Email OTP nahi bheja ja saka.';
+          setLoginError(errMsg);
+          setLoginVoiceFeedback(errMsg);
+          voiceSpeakRef.current('Email OTP bhejne mein samasya aayi. Kripya email aur settings jaanchein.');
+          return false;
+        }
+        setOtpSent(true);
+        setLoginOtpInput('');
+        const otpSpeech = buildOtpSentSpeech(cleanName, cleanEmail);
+        setLoginVoiceFeedback(otpSpeech);
+        voiceSpeakRef.current(otpSpeech, { listenAfter: true });
+        return true;
+      } finally {
+        setOtpSending(false);
+      }
+    },
+    [],
+  );
+
+  const handleVerifyOtpAndLogin = useCallback(
+    async (overrideOtp?: string) => {
+      const st = loginStateRef.current;
+      const candidate = (overrideOtp ?? st.otpInput).replace(/\D/g, '');
+      if (candidate.length !== 6 || !st.otpSent) {
+        setLoginOtpInput('');
+        setLoginError('Kripya email mein aaya 6-digit OTP dalein.');
+        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.repeatOtp);
+        voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.repeatOtp, { listenAfter: true });
+        return;
+      }
+
+      setOtpVerifying(true);
+      setLoginError(null);
+      try {
+        const verifyRes = await verifyEmailOtp(st.email, candidate);
+        if (!verifyRes.ok) {
+          setLoginOtpInput('');
+          setLoginError(verifyRes.error || 'Galat ya expired OTP hai.');
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.wrongOtp);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.wrongOtp, { listenAfter: true });
+          return;
+        }
+
+        const res = loginWithMobilePin(st.mobile, st.pin, st.name, st.email);
+        if (res.ok) {
+          setOtpSent(false);
+          setLoginOtpInput('');
+          handleLoginSuccess(res.profile, true);
+        } else {
+          setLoginError(res.error);
+          setLoginVoiceFeedback(res.error);
+          voiceSpeakRef.current(res.error);
+        }
+      } finally {
+        setOtpVerifying(false);
+      }
+    },
+    [handleLoginSuccess],
+  );
+
+  const handleLoginVoiceInput = useCallback(
+    (transcript: string) => {
+      const { mobile, pin, name, email, otpSent: hasOtpSent } = loginStateRef.current;
+      const hasMobile = mobile.length === 10;
+      const hasPin = pin.length === 4;
+      const hasName = name.trim().length >= 2;
+      const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+
+      const intent = parseLoginVoiceCommand(transcript, {
+        hasMobile,
+        hasPin,
+        hasName,
+        hasEmail,
+        hasOtpSent,
+      });
+
+      if (intent.kind === 'help') {
+        const prompt = !hasMobile
+          ? LOGIN_GUIDE_PROMPTS.askMobile
+          : !hasPin
+            ? LOGIN_GUIDE_PROMPTS.askPin
+            : !hasName
+              ? LOGIN_GUIDE_PROMPTS.askName
+              : !hasEmail
+                ? LOGIN_GUIDE_PROMPTS.askEmail
+                : buildOtpSentSpeech(name.trim(), email.trim());
+        setLoginVoiceFeedback(prompt);
+        voiceSpeakRef.current(prompt, { listenAfter: true });
+        return;
+      }
+
+      if (intent.kind === 'mobile') {
+        setLoginError(null);
+        setLoginMobile(intent.mobile);
+        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askPin);
+        voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askPin, { listenAfter: true });
+        return;
+      }
+
+      if (intent.kind === 'pin') {
+        setLoginError(null);
+        const credCheck = verifyMobilePinCredentials(mobile, intent.pin);
+        if (!credCheck.ok) {
+          setLoginPin('');
+          setLoginError(credCheck.error);
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.wrongPin);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.wrongPin, { listenAfter: true });
+          return;
+        }
+        setLoginPin(intent.pin);
+        if (!hasName) {
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askName);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askName, { listenAfter: true });
+        } else if (!hasEmail) {
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askEmail);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askEmail, { listenAfter: true });
+        } else {
+          void issueOtpForLogin(mobile, intent.pin, name, email);
+        }
+        return;
+      }
+
+      if (intent.kind === 'name') {
+        setLoginError(null);
+        setLoginName(intent.name);
+        if (hasEmail) {
+          void issueOtpForLogin(mobile, pin, intent.name, email);
+        } else {
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askEmail);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askEmail, { listenAfter: true });
+        }
+        return;
+      }
+
+      if (intent.kind === 'email') {
+        setLoginError(null);
+        setLoginEmail(intent.email);
+        void issueOtpForLogin(mobile, pin, name, intent.email);
+        return;
+      }
+
+      if (intent.kind === 'resend_otp') {
+        void issueOtpForLogin(mobile, pin, name, email);
+        return;
+      }
+
+      if (intent.kind === 'otp') {
+        setLoginOtpInput(intent.otp);
+        void handleVerifyOtpAndLogin(intent.otp);
+        return;
+      }
+
+      // Unclear input: repeat ONLY the single value currently being asked!
+      const repeatPrompt = !hasMobile
+        ? LOGIN_GUIDE_PROMPTS.repeatMobile
+        : !hasPin
+          ? LOGIN_GUIDE_PROMPTS.repeatPin
+          : !hasName
+            ? LOGIN_GUIDE_PROMPTS.repeatName
+            : !hasEmail
+              ? LOGIN_GUIDE_PROMPTS.repeatEmail
+              : LOGIN_GUIDE_PROMPTS.repeatOtp;
+      setLoginVoiceFeedback(repeatPrompt);
+      voiceSpeakRef.current(repeatPrompt, { listenAfter: true });
+    },
+    [handleVerifyOtpAndLogin, issueOtpForLogin],
+  );
+
+  const handleVoiceCommand = useCallback(
+    (transcript: string, avgRms = 0.05) => {
+      if (!profileRef.current) {
+        handleLoginVoiceInput(transcript);
+        return;
+      }
+
+      setLastTranscript(transcript);
+      setNoiseWarning(false);
+
+      // Extremely high ambient noise with very weak/short text guard
+      if (avgRms > 0.38 && transcript.trim().split(/\s+/).length <= 1) {
+        handleLowClarity();
+        return;
+      }
+
+      const awaiting = pendingRef.current.length > 0 || pendingDeleteRef.current !== null;
+      const parsed = parseVoiceInput(transcript, { awaitingConfirmation: awaiting });
+      setDetectedLanguage(parsed.language);
+
+      // Pending voice delete confirmation takes precedence
+      if (pendingDeleteRef.current) {
+        const targetTx = pendingDeleteRef.current;
+        if (parsed.kind === 'confirm_yes') {
+          setUserData((prev) => ({
+            ...prev,
+            transactions: prev.transactions.filter((t) => t.id !== targetTx.id),
+          }));
+          setPendingDeleteTx(null);
+          const msg = `${targetTx.item} delete ho gaya.`;
+          setAssistantMessage(msg);
+          voiceSpeakRef.current(msg);
+          return;
+        }
+        if (parsed.kind === 'confirm_cancel') {
+          setPendingDeleteTx(null);
+          const msg = 'Theek hai, entry surakshit hai.';
+          setAssistantMessage(msg);
+          voiceSpeakRef.current(msg);
+          return;
+        }
+      }
+
+      if (parsed.kind === 'stop_speaking') {
+        voiceStopSpeakRef.current();
+        setAssistantMessage('Bolna rok diya.');
+        return;
+      }
+
+      if (parsed.kind === 'toggle_guide') {
+        setVoiceGuideEnabled(parsed.enabled);
+        const msg = parsed.enabled ? 'Voice guide chalu ho gaya.' : 'Voice guide band kar diya.';
+        setAssistantMessage(msg);
+        voiceSpeakRef.current(msg);
+        return;
+      }
+
+      if (parsed.kind === 'voice_help') {
+        const guide = getTabGuidePrompt(activeTabRef.current);
+        setAssistantMessage(guide.spokenGuide);
+        voiceSpeakRef.current(guide.spokenGuide, { listenAfter: true });
+        return;
+      }
+
+      if (parsed.kind === 'logout') {
+        handleLogout();
+        voiceSpeakRef.current(
+          'Logout ho gaya. Dobara login karne ke liye apna 10-digit mobile number bolein.',
+        );
+        return;
+      }
+
+      if (parsed.kind === 'set_budget') {
+        setUserData((prev) => ({
+          ...prev,
+          budgets: { ...prev.budgets, [parsed.category]: parsed.amount },
+        }));
+        setActiveTab('budgets');
+        const msg = `${parsed.category} budget ${parsed.amount} rupaye set ho gaya.`;
+        setAssistantMessage(msg);
+        voiceSpeakRef.current(msg);
+        return;
+      }
+
+      if (parsed.kind === 'log_recurring') {
+        const kw = parsed.keyword.toLowerCase();
+        const matched = userDataRef.current.recurring.find(
+          (r) => r.label.toLowerCase().includes(kw) || r.hindiLabel.toLowerCase().includes(kw),
+        );
+        if (matched) {
+          const newTx: Transaction = {
+            id: `rec-tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            item: matched.label,
+            amount: matched.amount,
+            category: matched.category,
+            date: getTodayISO(),
+            createdAt: new Date().toISOString(),
+            source: 'recurring',
+          };
+          const nextTransactions = [newTx, ...userDataRef.current.transactions];
+          setUserData((prev) => ({ ...prev, transactions: nextTransactions }));
+          const alerts = evaluateBudgetAlerts(nextTransactions, userDataRef.current.budgets, [matched.category]);
+          const msg =
+            alerts.length > 0
+              ? `${matched.hindiLabel}, ${matched.amount} rupaye save ho gaya. ${alerts[0].spokenMessage}`
+              : `${matched.hindiLabel}, ${matched.amount} rupaye save ho gaya.`;
+          setAssistantMessage(msg);
+          voiceSpeakRef.current(msg);
+        } else {
+          const msg = `Mujhe ${parsed.keyword} ka recurring shortcut nahi mila. Kripya amount ke saath bolein.`;
+          setAssistantMessage(msg);
+          voiceSpeakRef.current(msg);
+        }
+        return;
+      }
+
+      if (parsed.kind === 'filter_history_category') {
+        setHistoryCategoryFilter(parsed.category);
+        setActiveTab('history');
+        const msg =
+          parsed.category === 'All'
+            ? 'History mein sabhi categories dikh rahi hain.'
+            : `History mein sirf ${parsed.category} dikha raha hoon.`;
+        setAssistantMessage(msg);
+        voiceSpeakRef.current(msg);
+        return;
+      }
+
+      if (parsed.kind === 'delete_history_item') {
+        const sorted = [...userDataRef.current.transactions].sort(
+          (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
+        );
+        const match =
+          parsed.target === 'last'
+            ? sorted[0]
+            : sorted.find((t) => t.item.toLowerCase().includes(parsed.target.toLowerCase())) ?? sorted[0];
+
+        if (!match) {
+          const msg = 'History mein koi entry nahi mili.';
+          setAssistantMessage(msg);
+          voiceSpeakRef.current(msg);
+          return;
+        }
+        setActiveTab('history');
+        setPendingDeleteTx(match);
+        const ask = `Kya aap ${match.item}, ${Math.round(match.amount)} rupaye delete karna chahte hain? Haan ya Nahi bolein.`;
+        setAssistantMessage(ask);
+        voiceSpeakRef.current(ask, { listenAfter: true });
+        return;
+      }
+
+      if (parsed.kind === 'expenses') {
+        setQueryAnswer(null);
+        setPendingItems(parsed.items);
+        const confirmSpeech = buildConfirmationSpeech(parsed.items);
+        setAssistantMessage(confirmSpeech);
+        voiceSpeakRef.current(confirmSpeech, { listenAfter: true });
+        return;
+      }
+
+      if (parsed.kind === 'confirm_yes') {
+        commitPendingExpenses(pendingRef.current, transcript);
+        return;
+      }
+
+      if (parsed.kind === 'confirm_cancel') {
+        setPendingItems([]);
+        const msg = 'Theek hai, radd kar diya.';
+        setAssistantMessage(msg);
+        voiceSpeakRef.current(msg);
+        return;
+      }
+
+      if (parsed.kind === 'confirm_correction') {
+        const current = pendingRef.current;
+        if (current.length === 0) return;
+
+        let targetIdx = -1;
+        if (parsed.itemName) {
+          const targetLower = parsed.itemName.toLowerCase();
+          targetIdx = current.findIndex((it) => it.item.toLowerCase().includes(targetLower));
+        }
+        if (targetIdx === -1) {
+          targetIdx = 0;
+        }
+
+        const updated = current.map((it, idx) =>
+          idx === targetIdx
+            ? {
+                ...it,
+                amount: parsed.amount ?? it.amount,
+                category: parsed.category ?? it.category,
+              }
+            : it,
+        );
+        setPendingItems(updated);
+        const changed = updated[targetIdx];
+        const reConfirm = `Theek hai, ${changed.item} ${Math.round(changed.amount)} rupaye. Sahi hai? Haan ya Nahi bolein.`;
+        setAssistantMessage(reConfirm);
+        voiceSpeakRef.current(reConfirm, { listenAfter: true });
+        return;
+      }
+
+      if (parsed.kind === 'cashflow_history') {
+        setPendingItems([]);
+        setQueryAnswer(null);
+        const summary = computeTimeRangeCashflow(userDataRef.current.transactions, parsed.timeRange);
+        setHistoryTimeRange(parsed.timeRange);
+        setActiveTab('history');
+        setAssistantMessage(summary.spokenText);
+        voiceSpeakRef.current(summary.spokenText);
+        return;
+      }
+
+      if (parsed.kind === 'navigate') {
+        setActiveTab(parsed.tab);
+        if (parsed.tab === 'reports' && parsed.readReport) {
+          setAssistantMessage('Report khol diya aur suna raha hoon.');
+          setAutoReadTrigger((n) => n + 1);
+        } else {
+          const msg = voiceGuideRef.current
+            ? getTabGuidePrompt(parsed.tab).spokenGuide
+            : `${parsed.tab} khol diya.`;
+          setAssistantMessage(msg);
+          voiceSpeakRef.current(msg);
+        }
+        return;
+      }
+
+      if (parsed.kind === 'query') {
+        setPendingItems([]);
+        const ans = answerFinancialQuery(
+          parsed.queryType,
+          userDataRef.current.transactions,
+          userDataRef.current.budgets,
+          parsed.category,
+        );
+        setQueryAnswer(ans);
+        setAssistantMessage(ans.spokenText);
+        voiceSpeakRef.current(ans.spokenText);
+        return;
+      }
+
+      if (parsed.kind === 'unclear_noise') {
+        handleLowClarity();
+        return;
+      }
+
+      // Unrecognized gentle clarification
+      const prompt = 'Kya aap kharch likhna chahte hain ya hisab poochna chahte hain?';
+      setAssistantMessage(prompt);
+      voiceSpeakRef.current(prompt);
+    },
+    [commitPendingExpenses, handleLoginVoiceInput, handleLogout, handleLowClarity],
+  );
+
+  const voice = useVoiceEngine({
+    onFinalTranscript: handleVoiceCommand,
+    onLowClarity: handleLowClarity,
+  });
+  useEffect(() => {
+    voiceSpeakRef.current = voice.speak;
+    voiceStopSpeakRef.current = voice.stopSpeaking;
+  }, [voice.speak, voice.stopSpeaking]);
+
+  const handleLogRecurring = (item: RecurringExpense) => {
+    const newTx: Transaction = {
+      id: `rec-tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      item: item.label,
+      amount: item.amount,
+      category: item.category,
+      date: getTodayISO(),
+      createdAt: new Date().toISOString(),
+      source: 'recurring',
+    };
+    const nextTransactions = [newTx, ...userData.transactions];
+    setUserData((prev) => ({
+      ...prev,
+      transactions: nextTransactions,
+    }));
+
+    const alerts = evaluateBudgetAlerts(nextTransactions, userData.budgets, [item.category]);
+    if (alerts.length > 0) {
+      voice.speak(`${item.hindiLabel}, ${item.amount} rupaye save ho gaya. ${alerts[0].spokenMessage}`);
+    } else {
+      voice.speak(`${item.hindiLabel}, ${item.amount} rupaye save ho gaya.`);
+    }
+  };
+
+  const handleAddManualTransaction = (tx: Omit<Transaction, 'id' | 'createdAt'>) => {
+    const created: Transaction = {
+      ...tx,
+      id: `manual-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    const nextTransactions = [created, ...userData.transactions];
+    setUserData((prev) => ({ ...prev, transactions: nextTransactions }));
+    const alerts = evaluateBudgetAlerts(nextTransactions, userData.budgets, [tx.category]);
+    if (alerts.length > 0) {
+      voice.speak(alerts[0].spokenMessage);
+    }
+  };
+
+  if (!profile) {
+    return (
+      <LoginScreen
+        mobile={loginMobile}
+        pin={loginPin}
+        name={loginName}
+        email={loginEmail}
+        otpInput={loginOtpInput}
+        otpSent={otpSent}
+        otpSending={otpSending}
+        otpVerifying={otpVerifying}
+        error={loginError}
+        isListening={voice.isListening}
+        isSpeaking={voice.isSpeaking}
+        isMuted={voice.isMuted}
+        interimTranscript={voice.interimTranscript}
+        voiceFeedback={loginVoiceFeedback}
+        waveformBars={voice.waveformBars}
+        onChangeMobile={setLoginMobile}
+        onChangePin={setLoginPin}
+        onChangeName={setLoginName}
+        onChangeEmail={setLoginEmail}
+        onChangeOtpInput={setLoginOtpInput}
+        onClearError={() => setLoginError(null)}
+        onMicToggle={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
+        onToggleMute={voice.toggleMute}
+        onPauseMic={() => {
+          if (voice.isListening) voice.stopListening();
+          if (voice.isSpeaking) voice.stopSpeaking();
+        }}
+        onSpeakPrompt={(txt, listenAfter) => voice.speak(txt, { listenAfter })}
+        onSubmitVoiceLoginText={(txt) => handleLoginVoiceInput(txt)}
+        onRequestOtp={() => {
+          void issueOtpForLogin(loginMobile, loginPin, loginName, loginEmail);
+        }}
+        onResendOtp={() => {
+          void issueOtpForLogin(loginMobile, loginPin, loginName, loginEmail);
+        }}
+        onVerifyOtpAndLogin={() => {
+          void handleVerifyOtpAndLogin();
+        }}
+        onCancelOtp={() => {
+          setOtpSent(false);
+          setLoginOtpInput('');
+          setLoginError(null);
+        }}
+      />
+    );
+  }
+
+  const handleSelectTab = (tab: TabId) => {
+    setActiveTab(tab);
+    if (voiceGuideEnabled) {
+      const guide = getTabGuidePrompt(tab);
+      setAssistantMessage(guide.spokenGuide);
+      voice.speak(guide.spokenGuide);
+    }
+  };
+
+  const tabs: { id: TabId; label: string; icon: typeof Mic }[] = [
+    { id: 'home', label: 'Voice Home', icon: Mic },
+    { id: 'history', label: 'History', icon: History },
+    { id: 'budgets', label: 'Budgets', icon: Wallet },
+    { id: 'reports', label: 'Reports', icon: BarChart3 },
+  ];
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
+      {/* Top Accessible Header */}
+      <header
+        style={{
+          background: '#FFFFFF',
+          borderBottom: '2px solid var(--border-color)',
+          padding: '12px 20px',
+          position: 'sticky',
+          top: 0,
+          zIndex: 20,
+        }}
+      >
+        <div
+          style={{
+            maxWidth: '1040px',
+            margin: '0 auto',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div
+              style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '14px',
+                background: 'var(--emerald)',
+                color: '#FFFFFF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Mic size={24} aria-hidden="true" />
+            </div>
+            <div>
+              <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, lineHeight: 1.15 }}>
+                ArthaVoice
+              </h1>
+              <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--emerald-dark)' }}>
+                Speak your money. In your words.
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span
+              style={{
+                padding: '6px 14px',
+                borderRadius: '999px',
+                background: 'var(--bg-subtle)',
+                fontWeight: 700,
+                fontSize: '16px',
+              }}
+            >
+              {profile.name}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ minHeight: '46px', padding: '8px 14px', fontSize: '16px' }}
+              onClick={() => {
+                voice.stopListening();
+                voice.stopSpeaking();
+                handleLogout();
+              }}
+            >
+              <LogOut size={18} aria-hidden="true" />
+              Logout
+            </button>
+          </div>
+        </div>
+
+        {/* 4 Functional Navigation Tabs */}
+        <nav
+          aria-label="Primary Navigation"
+          style={{
+            maxWidth: '1040px',
+            margin: '12px auto 0',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            gap: '8px',
+          }}
+        >
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => handleSelectTab(tab.id)}
+                className={`btn ${isActive ? 'btn-primary' : 'btn-secondary'}`}
+                style={{
+                  minHeight: '52px',
+                  padding: '8px 10px',
+                  fontSize: '17px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <Icon size={20} aria-hidden="true" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+
+      {/* Persistent Global Voice Guide Bar across all 4 tabs */}
+      <VoiceGuideBar
+        activeTab={activeTab}
+        voiceGuideEnabled={voiceGuideEnabled}
+        onToggleVoiceGuide={() => {
+          const next = !voiceGuideEnabled;
+          setVoiceGuideEnabled(next);
+          voice.speak(next ? 'Voice guide chalu ho gaya.' : 'Voice guide band kar diya.');
+        }}
+        isListening={voice.isListening}
+        isSpeaking={voice.isSpeaking}
+        isMuted={voice.isMuted}
+        interimTranscript={voice.interimTranscript}
+        assistantMessage={assistantMessage}
+        waveformBars={voice.waveformBars}
+        pendingDeleteTx={pendingDeleteTx}
+        onMicToggle={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
+        onToggleMute={voice.toggleMute}
+        onStopSpeaking={voice.stopSpeaking}
+        onSpeakGuide={() => {
+          const guide = getTabGuidePrompt(activeTab);
+          setAssistantMessage(guide.spokenGuide);
+          voice.speak(guide.spokenGuide, { listenAfter: true });
+        }}
+        onSubmitVoiceText={(txt) => handleVoiceCommand(txt, 0.05)}
+        onConfirmDelete={() => handleVoiceCommand('Haan', 0.05)}
+        onCancelDelete={() => handleVoiceCommand('Nahi', 0.05)}
+      />
+
+      {/* Main Content */}
+      <main
+        style={{
+          flex: 1,
+          width: '100%',
+          maxWidth: '1040px',
+          margin: '0 auto',
+          padding: '20px 16px 40px',
+        }}
+      >
+        {activeTab === 'home' && (
+          <VoiceHomeTab
+            todayTotal={todayTotal}
+            monthTotal={monthTotal}
+            activeAlerts={activeAlerts}
+            isListening={voice.isListening}
+            isSpeaking={voice.isSpeaking}
+            isMuted={voice.isMuted}
+            speechSupported={voice.speechSupported}
+            interimTranscript={voice.interimTranscript}
+            lastTranscript={lastTranscript}
+            detectedLanguage={detectedLanguage}
+            assistantMessage={assistantMessage}
+            noiseWarning={noiseWarning}
+            noiseLevel={voice.noiseLevel}
+            micError={voice.micError}
+            waveformBars={voice.waveformBars}
+            recognitionLang={voice.recognitionLang}
+            onChangeRecognitionLang={voice.setRecognitionLang}
+            pendingItems={pendingItems}
+            queryAnswer={queryAnswer}
+            onMicToggle={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
+            onStopSpeaking={voice.stopSpeaking}
+            onSubmitTextCommand={(text) => handleVoiceCommand(text, 0.05)}
+            onUpdatePendingItem={(tempId, patch) =>
+              setPendingItems((prev) =>
+                prev.map((it) => (it.tempId === tempId ? { ...it, ...patch } : it)),
+              )
+            }
+            onRemovePendingItem={(tempId) =>
+              setPendingItems((prev) => prev.filter((it) => it.tempId !== tempId))
+            }
+            onConfirmSave={() => commitPendingExpenses(pendingItems, lastTranscript)}
+            onCancelPending={() => {
+              setPendingItems([]);
+              setAssistantMessage('Theek hai, radd kar diya.');
+              voice.speak('Theek hai, radd kar diya.');
+            }}
+            onSpeakText={(txt) => voice.speak(txt)}
+          />
+        )}
+
+        {activeTab === 'history' && (
+          <HistoryTab
+            transactions={userData.transactions}
+            timeRange={historyTimeRange}
+            selectedCategory={historyCategoryFilter}
+            cashflowSummary={cashflowSummary}
+            onChangeTimeRange={(range) => setHistoryTimeRange(range)}
+            onChangeCategory={(cat) => setHistoryCategoryFilter(cat)}
+            onSpeakText={(txt) => voice.speak(txt)}
+            onAskCashflowQuery={(txt) => handleVoiceCommand(txt, 0.05)}
+            onUpdateTransaction={(id, patch) =>
+              setUserData((prev) => ({
+                ...prev,
+                transactions: prev.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+              }))
+            }
+            onDeleteTransaction={(id) =>
+              setUserData((prev) => ({
+                ...prev,
+                transactions: prev.transactions.filter((t) => t.id !== id),
+              }))
+            }
+            onAddManualTransaction={handleAddManualTransaction}
+            onResetSampleData={() => setUserData(createInitialUserData(true))}
+          />
+        )}
+
+        {activeTab === 'budgets' && (
+          <BudgetsTab
+            transactions={userData.transactions}
+            budgets={userData.budgets}
+            recurring={userData.recurring}
+            onUpdateBudget={(category: Category, newLimit: number) =>
+              setUserData((prev) => ({
+                ...prev,
+                budgets: { ...prev.budgets, [category]: newLimit },
+              }))
+            }
+            onLogRecurring={handleLogRecurring}
+            onAddRecurring={(item) =>
+              setUserData((prev) => ({
+                ...prev,
+                recurring: [...prev.recurring, { ...item, id: `rec-${Date.now()}` }],
+              }))
+            }
+          />
+        )}
+
+        {activeTab === 'reports' && (
+          <ReportsTab
+            transactions={userData.transactions}
+            budgets={userData.budgets}
+            isSpeaking={voice.isSpeaking}
+            autoReadTrigger={autoReadTrigger}
+            onSpeakSequence={voice.speakSequence}
+            onStopSpeaking={voice.stopSpeaking}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default App;

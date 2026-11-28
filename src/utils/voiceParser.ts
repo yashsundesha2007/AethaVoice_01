@@ -1,0 +1,1142 @@
+import type {
+  Category,
+  DetectedLanguage,
+  HistoryTimeRange,
+  ParsedVoiceResult,
+  PendingExpense,
+  TabId,
+} from '../types';
+import { getDateOffsetISO, getTodayISO } from './dateUtils';
+
+const DEVANAGARI_DIGITS: Record<string, string> = {
+  '०': '0',
+  '१': '1',
+  '२': '2',
+  '३': '3',
+  '४': '4',
+  '५': '5',
+  '६': '6',
+  '७': '7',
+  '८': '8',
+  '९': '9',
+};
+
+const FILLER_WORDS = new Set([
+  'arre',
+  'arey',
+  'are',
+  'umm',
+  'uhh',
+  'uh',
+  'um',
+  'haanji',
+  'hanji',
+  'accha',
+  'acha',
+  'achha',
+  'dekho',
+  'bhai',
+  'bhaiya',
+  'didi',
+  'yaar',
+  'matlab',
+  'basically',
+  'actually',
+  'please',
+  'ji',
+  'toh',
+  'to',
+  'woh',
+  'vo',
+  'hello',
+  'suno',
+  'bolo',
+  'aaj',
+  'aaje',
+  'today',
+  'kal',
+  'yesterday',
+]);
+
+const UNIT_NUMBERS: Record<string, number> = {
+  zero: 0,
+  shunya: 0,
+  ek: 1,
+  one: 1,
+  do: 2,
+  two: 2,
+  be: 2,
+  teen: 3,
+  tin: 3,
+  three: 3,
+  tran: 3,
+  char: 4,
+  chaar: 4,
+  four: 4,
+  paanch: 5,
+  panch: 5,
+  five: 5,
+  chhe: 6,
+  che: 6,
+  chhah: 6,
+  six: 6,
+  saat: 7,
+  sat: 7,
+  seven: 7,
+  aath: 8,
+  ath: 8,
+  eight: 8,
+  nau: 9,
+  no: 9,
+  nine: 9,
+  das: 10,
+  dus: 10,
+  ten: 10,
+  gyarah: 11,
+  eleven: 11,
+  barah: 12,
+  twelve: 12,
+  terah: 13,
+  thirteen: 13,
+  chaudah: 14,
+  fourteen: 14,
+  pandrah: 15,
+  pandra: 15,
+  fifteen: 15,
+  solah: 16,
+  sixteen: 16,
+  satrah: 17,
+  seventeen: 17,
+  atharah: 18,
+  eighteen: 18,
+  unnis: 19,
+  nineteen: 19,
+  bees: 20,
+  bis: 20,
+  twenty: 20,
+  ikkees: 21,
+  baees: 22,
+  tees: 30,
+  tis: 30,
+  thirty: 30,
+  chalis: 40,
+  chaalis: 40,
+  forty: 40,
+  pachas: 50,
+  pachaas: 50,
+  fifty: 50,
+  saath: 60,
+  sath: 60,
+  sixty: 60,
+  sattar: 70,
+  seventy: 70,
+  assi: 80,
+  eighty: 80,
+  nabbe: 90,
+  ninety: 90,
+  pachattar: 75,
+  pachis: 25,
+  pachhis: 25,
+  pachchees: 25,
+  paintalis: 45,
+  pachpan: 55,
+  painsath: 65,
+  pachasi: 85,
+  pichanve: 95,
+};
+
+const SCALE_NUMBERS: Record<string, number> = {
+  sau: 100,
+  so: 100,
+  hundred: 100,
+  hazaar: 1000,
+  hazar: 1000,
+  thousand: 1000,
+  lakh: 100000,
+  lac: 100000,
+};
+
+// Map common Hindi Devanagari words to Romanized equivalents for unified parsing
+const DEVANAGARI_WORD_MAP: Record<string, string> = {
+  'अरे': 'arre',
+  'आज': 'aaj',
+  'कल': 'kal',
+  'सब्जी': 'sabzi',
+  'सब्ज़ी': 'sabzi',
+  'भाजी': 'bhaji',
+  'साग': 'saag',
+  'शाक': 'shaak',
+  'ऑटो': 'auto',
+  'रिक्शा': 'riksha',
+  'दवाई': 'dawai',
+  'दवा': 'dawa',
+  'डॉक्टर': 'doctor',
+  'दूध': 'doodh',
+  'राशन': 'rashan',
+  'किराना': 'kirana',
+  'बिजली': 'bijli',
+  'किराया': 'kiraya',
+  'पानी': 'paani',
+  'चाय': 'chai',
+  'रोटी': 'roti',
+  'खाना': 'khana',
+  'फल': 'fruit',
+  'पेट्रोल': 'petrol',
+  'बस': 'bus',
+  'मेट्रो': 'metro',
+  'टैक्सी': 'taxi',
+  'रिचार्ज': 'recharge',
+  'रुपये': 'rupaye',
+  'रुपए': 'rupaye',
+  'पे': 'pe',
+  'पर': 'pe',
+  'का': 'ka',
+  'के': 'ke',
+  'की': 'ki',
+  'में': 'me',
+  'दिया': 'diya',
+  'दिए': 'diye',
+  'खर्च': 'kharch',
+  'खर्चा': 'kharch',
+  'हुआ': 'hua',
+  'लगा': 'laga',
+  'और': 'aur',
+  'हाँ': 'haan',
+  'हां': 'haan',
+  'नहीं': 'nahi',
+  'नही': 'nahi',
+  'था': 'tha',
+  'सही': 'sahi',
+  'है': 'hai',
+  'ठीक': 'theek',
+  'बजट': 'budget',
+  'खोलो': 'kholo',
+  'दिखाओ': 'dikhao',
+  'हिस्ट्री': 'history',
+  'रिपोर्ट': 'report',
+  'सुना': 'suna',
+  'दो': 'do',
+  'कितना': 'kitna',
+  'बचा': 'bacha',
+  'हफ्ते': 'hafte',
+  'इस': 'is',
+  'महीने': 'mahine',
+  'एक': 'ek',
+  'सौ': 'sau',
+  'बीस': 'bees',
+  'तीस': 'tees',
+  'चालीस': 'chalis',
+  'पचास': 'pachas',
+  'साठ': 'saath',
+  'सत्तर': 'sattar',
+  'अस्सी': 'assi',
+  'नब्बे': 'nabbe',
+  'हजार': 'hazar',
+  'हज़ार': 'hazar',
+  'ढाई': 'dhai',
+  'डेढ़': 'dedh',
+  'सवा': 'sawa',
+  'पौने': 'paune',
+  'सेव': 'save',
+  'करो': 'karo',
+  'रद्द': 'cancel',
+  'पिछले': 'pichle',
+  'पिछला': 'pichla',
+  'बीते': 'beete',
+  'दिन': 'din',
+  'दिनों': 'dino',
+  'कैशफ्लो': 'cashflow',
+  'हफ्ता': 'hafta',
+  'महीना': 'mahina',
+  'मदद': 'madad',
+  'हटाओ': 'hatao',
+  'डिलीट': 'delete',
+  'लॉग': 'log',
+  'आखिरी': 'aakhri',
+  'सिर्फ': 'sirf',
+  'सब': 'sab',
+  'रोको': 'roko',
+  'लॉगआउट': 'logout',
+};
+
+const CATEGORY_KEYWORDS: Record<Category, string[]> = {
+  Food: [
+    'sabzi',
+    'sabji',
+    'shaak',
+    'saag',
+    'tarkari',
+    'bhaji',
+    'bhaaji',
+    'roti',
+    'dal',
+    'daal',
+    'chawal',
+    'khana',
+    'khaana',
+    'nashta',
+    'chai',
+    'tea',
+    'coffee',
+    'tiffin',
+    'hotel',
+    'dhaba',
+    'restaurant',
+    'samosa',
+    'kachori',
+    'mithai',
+    'sweets',
+    'fruit',
+    'fruits',
+    'fal',
+    'aam',
+    'kela',
+    'seb',
+    'paneer',
+    'dahi',
+    'lunch',
+    'dinner',
+    'breakfast',
+    'snacks',
+    'food',
+    'biryani',
+    'thali',
+    'poha',
+    'idli',
+    'dosa',
+    'paratha',
+    'puri',
+    'bhel',
+    'chat',
+    'chaat',
+    'juice',
+    'lassi',
+    'icecream',
+  ],
+  Transport: [
+    'auto',
+    'riksha',
+    'rickshaw',
+    'erikshaw',
+    'bus',
+    'metro',
+    'train',
+    'ticket',
+    'cab',
+    'uber',
+    'ola',
+    'rapido',
+    'petrol',
+    'diesel',
+    'fuel',
+    'cng',
+    'parking',
+    'toll',
+    'taxi',
+    'tempo',
+    'tonga',
+    'bhada',
+    'travel',
+    'transport',
+    'safar',
+    'gaadi',
+    'bike',
+    'scooter',
+  ],
+  Medical: [
+    'dawai',
+    'dava',
+    'dawa',
+    'medicine',
+    'medicines',
+    'tablet',
+    'tablets',
+    'goli',
+    'doctor',
+    'dr',
+    'hospital',
+    'clinic',
+    'checkup',
+    'blood',
+    'xray',
+    'pharmacy',
+    'chemist',
+    'medical',
+    'ilaj',
+    'chashma',
+    'health',
+    'test',
+    'lab',
+    'syrup',
+  ],
+  Bills: [
+    'bijli',
+    'electricity',
+    'light',
+    'gas',
+    'cylinder',
+    'lpg',
+    'recharge',
+    'mobile',
+    'phone',
+    'wifi',
+    'internet',
+    'broadband',
+    'rent',
+    'kiraya',
+    'makaan',
+    'maintenance',
+    'cable',
+    'dish',
+    'dth',
+    'emi',
+    'bill',
+    'bills',
+    'fees',
+    'school',
+    'water',
+    'paani',
+  ],
+  Groceries: [
+    'doodh',
+    'dudh',
+    'milk',
+    'atta',
+    'aata',
+    'rashan',
+    'ration',
+    'kirana',
+    'groceries',
+    'grocery',
+    'tel',
+    'oil',
+    'ghee',
+    'sugar',
+    'cheeni',
+    'namak',
+    'masala',
+    'sabun',
+    'soap',
+    'detergent',
+    'surf',
+    'bread',
+    'anda',
+    'eggs',
+    'chana',
+    'besan',
+    'chawal',
+    'supermarket',
+    'dmart',
+    'butter',
+    'makkhan',
+  ],
+  Others: [],
+};
+
+const STOP_ITEM_WORDS = new Set([
+  'pe',
+  'par',
+  'ka',
+  'ke',
+  'ki',
+  'ko',
+  'na',
+  'ne',
+  'me',
+  'mein',
+  'diya',
+  'diye',
+  'kharch',
+  'kharcha',
+  'hua',
+  'hui',
+  'hue',
+  'laga',
+  'lage',
+  'lagi',
+  'rupaye',
+  'rupees',
+  'rupee',
+  'rs',
+  'inr',
+  'paid',
+  'spent',
+  'spend',
+  'for',
+  'on',
+  'at',
+  'in',
+  'tha',
+  'thi',
+  'the',
+  'karo',
+  'kardo',
+  'hai',
+  'cost',
+  'of',
+  'only',
+]);
+
+export function detectLanguage(rawText: string): DetectedLanguage {
+  if (/[\u0900-\u097F]/.test(rawText)) {
+    return 'Hindi';
+  }
+  const lower = rawText.toLowerCase();
+  if (/\b(shaak|ketla|aaje|rokda|na|che|chhe)\b/.test(lower)) {
+    return 'Gujarati';
+  }
+  if (/\b(saag|tarkari|ghano|khato|marwari|mhare)\b/.test(lower)) {
+    return 'Rajasthani';
+  }
+  const hindiSignals =
+    /\b(arre|aaj|kal|pe|ka|ki|ke|diya|kharch|hua|rupaye|sabzi|dawai|bijli|doodh|haan|nahi|tha|kitna|bacha|hafte|mahine|kholo|dikhao|suna|theek|sahi)\b/.test(
+      lower,
+    );
+  if (hindiSignals) {
+    return 'Hinglish';
+  }
+  return 'English';
+}
+
+function normalizeScriptAndDigits(input: string): string {
+  let text = input.replace(/[०-९]/g, (d) => DEVANAGARI_DIGITS[d] ?? d);
+  text = text.replace(/₹/g, ' ');
+
+  // Replace known Devanagari tokens
+  if (/[\u0900-\u097F]/.test(text)) {
+    text = text
+      .split(/\s+/)
+      .map((tok) => {
+        const clean = tok.replace(/[।,?!.]/g, '');
+        const mapped = DEVANAGARI_WORD_MAP[clean];
+        return mapped ? mapped : tok;
+      })
+      .join(' ');
+  }
+
+  return text;
+}
+
+/**
+ * Converts Indian/English phonetic number sequences inside a token array into numeric strings.
+ * E.g. ["ek", "sau", "bees"] -> ["120"], ["dhai", "sau"] -> ["250"], ["sawa", "sau"] -> ["125"]
+ */
+export function normalizeNumberWords(text: string): string {
+  const tokens = text
+    .toLowerCase()
+    .replace(/([a-z])([0-9])/gi, '$1 $2')
+    .replace(/([0-9])([a-z])/gi, '$1 $2')
+    .replace(/[?!.,;:()]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const out: string[] = [];
+  let i = 0;
+
+  while (i < tokens.length) {
+    const t = tokens[i];
+
+    // Special Hindi fractional prefixes: sawa (1.25), dedh (1.5), dhai (2.5), paune (N-0.25), sadhe (N+0.5)
+    if (t === 'sawa' || t === 'dedh' || t === 'dhai' || t === 'paune' || t === 'sadhe' || t === 'saade') {
+      const next = tokens[i + 1];
+      const nextNext = tokens[i + 2];
+
+      if (t === 'dedh' && (next === 'sau' || next === 'so' || next === 'hundred')) {
+        out.push('150');
+        i += 2;
+        continue;
+      }
+      if (t === 'dedh' && (next === 'hazar' || next === 'hazaar' || next === 'thousand')) {
+        out.push('1500');
+        i += 2;
+        continue;
+      }
+      if (t === 'dhai' && (next === 'sau' || next === 'so' || next === 'hundred')) {
+        out.push('250');
+        i += 2;
+        continue;
+      }
+      if (t === 'dhai' && (next === 'hazar' || next === 'hazaar' || next === 'thousand')) {
+        out.push('2500');
+        i += 2;
+        continue;
+      }
+      if (t === 'sawa' && (next === 'sau' || next === 'so' || next === 'hundred')) {
+        out.push('125');
+        i += 2;
+        continue;
+      }
+      if (t === 'paune' && (next === 'sau' || next === 'so' || next === 'hundred')) {
+        out.push('75');
+        i += 2;
+        continue;
+      }
+      if (
+        (t === 'sadhe' || t === 'saade') &&
+        next &&
+        UNIT_NUMBERS[next] !== undefined &&
+        (nextNext === 'sau' || nextNext === 'so' || nextNext === 'hundred')
+      ) {
+        out.push(String(UNIT_NUMBERS[next] * 100 + 50));
+        i += 3;
+        continue;
+      }
+      if (
+        t === 'paune' &&
+        next &&
+        UNIT_NUMBERS[next] !== undefined &&
+        (nextNext === 'sau' || nextNext === 'so' || nextNext === 'hundred')
+      ) {
+        out.push(String(UNIT_NUMBERS[next] * 100 - 25));
+        i += 3;
+        continue;
+      }
+    }
+
+    // Standalone "sau" / "so" (meaning 100) or followed by a unit like "sau bees" -> 120
+    if (t === 'sau' || t === 'so') {
+      const next = tokens[i + 1];
+      if (next && UNIT_NUMBERS[next] !== undefined && UNIT_NUMBERS[next] < 100) {
+        out.push(String(100 + UNIT_NUMBERS[next]));
+        i += 2;
+        continue;
+      }
+      out.push('100');
+      i += 1;
+      continue;
+    }
+
+    // Standard multi-word number phrase (e.g. "ek sau bees", "do hazaar paanch sau")
+    if (UNIT_NUMBERS[t] !== undefined || /^\d+$/.test(t)) {
+      let total = 0;
+      let current = 0;
+      let consumed = 0;
+      let j = i;
+
+      while (j < tokens.length) {
+        const w = tokens[j];
+        if (w === 'and' && j > i && (UNIT_NUMBERS[tokens[j + 1]] !== undefined || /^\d+$/.test(tokens[j + 1] ?? ''))) {
+          j++;
+          consumed++;
+          continue;
+        }
+        if (/^\d+$/.test(w)) {
+          // If we already accumulated a standalone digit without a scale, stop so "120 aur 60" doesn't merge
+          if (consumed > 0 && current > 0 && tokens[j - 1] && SCALE_NUMBERS[tokens[j - 1]] === undefined) {
+            break;
+          }
+          current += Number(w);
+          consumed++;
+          j++;
+          continue;
+        }
+        if (UNIT_NUMBERS[w] !== undefined) {
+          // Note: "no" means 9 ONLY if followed by scale word or preceded by number; otherwise could be English "no"
+          if (w === 'no' && consumed === 0 && SCALE_NUMBERS[tokens[j + 1] ?? ''] === undefined) {
+            break;
+          }
+          // "do" in "suna do" / "kar do" -> not a number unless followed by scale/rupaye/item
+          if (w === 'do' && consumed === 0 && ['suna', 'kar', 'bata', 'de', 'dikha'].includes(tokens[i - 1] ?? '')) {
+            break;
+          }
+          current += UNIT_NUMBERS[w];
+          consumed++;
+          j++;
+          continue;
+        }
+        if (SCALE_NUMBERS[w] !== undefined) {
+          const scale = SCALE_NUMBERS[w];
+          if (current === 0) current = 1;
+          if (scale >= 1000) {
+            total += current * scale;
+            current = 0;
+          } else {
+            current = current * scale;
+          }
+          consumed++;
+          j++;
+          continue;
+        }
+        break;
+      }
+
+      if (consumed > 0) {
+        out.push(String(total + current));
+        i += consumed;
+        continue;
+      }
+    }
+
+    out.push(t);
+    i++;
+  }
+
+  return out.join(' ');
+}
+
+export function inferCategory(text: string): Category {
+  const lower = text.toLowerCase();
+  const words = lower.split(/\s+/);
+
+  for (const cat of ['Medical', 'Transport', 'Bills', 'Groceries', 'Food'] as const) {
+    const keywords = CATEGORY_KEYWORDS[cat];
+    for (const word of words) {
+      if (keywords.includes(word)) {
+        return cat;
+      }
+    }
+    for (const kw of keywords) {
+      if (kw.length >= 4 && lower.includes(kw)) {
+        return cat;
+      }
+    }
+  }
+  return 'Others';
+}
+
+function toTitleCase(str: string): string {
+  return str
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function detectCategoryMention(text: string): Category | undefined {
+  const lower = text.toLowerCase();
+  if (/\b(food|khana|sabzi|khane)\b/.test(lower)) return 'Food';
+  if (/\b(transport|travel|auto|safar)\b/.test(lower)) return 'Transport';
+  if (/\b(medical|medicine|dawai|health)\b/.test(lower)) return 'Medical';
+  if (/\b(bill|bills|bijli|rent|kiraya)\b/.test(lower)) return 'Bills';
+  if (/\b(grocer|groceries|grocery|rashan|kirana|doodh)\b/.test(lower)) return 'Groceries';
+  if (/\b(others|other|anya)\b/.test(lower)) return 'Others';
+  return undefined;
+}
+
+function extractItemAndAmount(segment: string, dateISO: string, index: number): PendingExpense | null {
+  const words = segment
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter(Boolean);
+
+  let amount: number | null = null;
+  const itemWords: string[] = [];
+
+  for (const w of words) {
+    if (/^\d+(?:\.\d+)?$/.test(w)) {
+      const val = Number(w);
+      if (val > 0 && amount === null) {
+        amount = Math.round(val);
+        continue;
+      }
+    }
+    if (!FILLER_WORDS.has(w) && !STOP_ITEM_WORDS.has(w)) {
+      itemWords.push(w);
+    }
+  }
+
+  if (amount === null || amount <= 0) {
+    return null;
+  }
+
+  const rawItem = itemWords.join(' ').trim();
+  const itemName = rawItem ? toTitleCase(rawItem) : 'Expense';
+  const category = inferCategory(rawItem || segment);
+
+  return {
+    tempId: `pending-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+    item: itemName,
+    amount,
+    category,
+    date: dateISO,
+  };
+}
+
+function parseCashflowTimeRange(lower: string, trimmed: string): HistoryTimeRange | null {
+  // 1) Last N days: "last 10 days", "pichle 15 din", "10 days cashflow", "last ten days"
+  const lastNDaysMatch =
+    lower.match(/\b(?:last|past|pichle|pichhle|pichla|beete)\s+(\d+)\s*(?:days?|din|dino|dinon)\b/) ??
+    lower.match(/\b(\d+)\s*(?:days?|din|dino|dinon)\s+(?:ka\s+)?(?:cashflow|cash\s*flow|hisab|kharch|spend|spent|history)\b/);
+  if (lastNDaysMatch) {
+    const days = Number(lastNDaysMatch[1]);
+    if (days > 0 && days <= 3650) {
+      return { kind: 'last_n_days', days };
+    }
+  }
+
+  // 2) Last week: "last week", "pichle hafte", "previous week"
+  if (/\b(?:last|past|previous|pichle|pichhle|pichla|beete)\s+(?:week|hafta|hafte)\b/.test(lower)) {
+    return { kind: 'last_week' };
+  }
+
+  // 3) Last month: "last month", "pichle mahine", "previous month"
+  if (/\b(?:last|past|previous|pichle|pichhle|pichla|beete)\s+(?:month|mahina|mahine)\b/.test(lower)) {
+    return { kind: 'last_month' };
+  }
+
+  const hasCashflowOrHistoryAsk =
+    trimmed.includes('?') ||
+    /\b(cashflow|cash\s*flow|hisab|history|dikhao|show|batao|tell|kitna|kitni|how much|kharch hua|spent|spend)\b/.test(
+      lower,
+    );
+
+  // 4) Yesterday query/cashflow (do NOT intercept "kal sabzi pe 120 diya" expense logging!)
+  const looksLikeLoggedAmount = /\d/.test(lower) && /\b(pe|ka|ke|ki|diya|diye|spent|paid)\b/.test(lower);
+  if (/\b(yesterday|kal)\b/.test(lower) && hasCashflowOrHistoryAsk && !looksLikeLoggedAmount) {
+    return { kind: 'yesterday' };
+  }
+
+  // 5) Explicit cashflow / history with today / this week / this month
+  const hasExplicitCashflowOrHistory =
+    /\b(cashflow|cash\s*flow)\b/.test(lower) ||
+    (/\b(history|hisab)\b/.test(lower) && /\b(dikhao|show|batao|kholo|open)\b/.test(lower));
+
+  if (hasExplicitCashflowOrHistory) {
+    if (/\b(today|aaj|aaje)\b/.test(lower)) return { kind: 'today' };
+    if (/\b(this week|is hafte|week|hafte)\b/.test(lower)) return { kind: 'this_week' };
+    if (/\b(this month|is mahine|month|mahine)\b/.test(lower)) return { kind: 'this_month' };
+    if (/\b(cashflow|cash\s*flow)\b/.test(lower)) return { kind: 'this_month' };
+  }
+
+  return null;
+}
+
+export function parseVoiceInput(
+  rawTranscript: string,
+  options?: { awaitingConfirmation?: boolean; now?: Date },
+): ParsedVoiceResult {
+  const trimmed = rawTranscript.trim();
+  const language = detectLanguage(trimmed);
+
+  if (!trimmed) {
+    return { kind: 'unclear_noise', reason: 'empty', language };
+  }
+
+  const normalizedScript = normalizeScriptAndDigits(trimmed);
+  const normalized = normalizeNumberWords(normalizedScript);
+  const lower = normalized.toLowerCase();
+
+  // Check confirmation loop intents first when awaiting confirmation
+  if (options?.awaitingConfirmation) {
+    if (
+      /^(haan|ha|han|haanji|hanji|yes|yeah|yep|save|save karo|save kar do|kar do|theek hai|thik hai|sahi hai|ok|okay|pakka|ji|ji haan|confirm)$/.test(
+        lower,
+      ) ||
+      (/\b(haan|yes|save|sahi hai|theek hai|confirm)\b/.test(lower) && !/\b(nahi|no|cancel)\b/.test(lower) && !/\d/.test(lower))
+    ) {
+      return { kind: 'confirm_yes', language };
+    }
+
+    if (/\b(cancel|radd|mat karo|hatao|chhodo|chodo|abort|dismiss)\b/.test(lower)) {
+      return { kind: 'confirm_cancel', language };
+    }
+
+    // Correction pattern: "nahi sabzi 150 tha" or "no auto 80" or "sabzi 150 karo" or "nahi 150"
+    if (/\b(nahi|nahin|no|galat|change|badlo|update|tha|karo)\b/.test(lower) && /\d/.test(lower)) {
+      const cleanedCorr = lower
+        .replace(/\b(nahi|nahin|no|galat|change|badlo|update|tha|thi|the|karo|kardo|to|pe|ka|ke|ki|rupaye|rupees|rs)\b/g, ' ')
+        .trim();
+      const amountMatch = cleanedCorr.match(/\d+/);
+      const amount = amountMatch ? Number(amountMatch[0]) : undefined;
+      const itemWords = cleanedCorr
+        .replace(/\d+/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w && !FILLER_WORDS.has(w) && !STOP_ITEM_WORDS.has(w));
+      const itemName = itemWords.length > 0 ? toTitleCase(itemWords.join(' ')) : undefined;
+      const category = itemName ? inferCategory(itemName) : undefined;
+      return {
+        kind: 'confirm_correction',
+        itemName,
+        amount,
+        category: category && category !== 'Others' ? category : undefined,
+        language,
+      };
+    }
+  }
+
+  // Help / Stop / Guide toggle / Logout commands
+  if (/^(madad|help|guide|guide me|kya bolu|kaise use karein|sahayata)\b/.test(lower) || /\b(madad karo|help me|kya bol sakta|kya bol sakte)\b/.test(lower)) {
+    return { kind: 'voice_help', language };
+  }
+
+  if (/^(roko|stop|chup|stop speaking|bas|band karo)$/.test(lower) || /\b(bolna band|awaz band|stop reading)\b/.test(lower)) {
+    return { kind: 'stop_speaking', language };
+  }
+
+  if (/\b(voice guide|guide)\b/.test(lower) && /\b(on|chalu|start|enable)\b/.test(lower)) {
+    return { kind: 'toggle_guide', enabled: true, language };
+  }
+  if (/\b(voice guide|guide)\b/.test(lower) && /\b(off|band|stop|disable)\b/.test(lower)) {
+    return { kind: 'toggle_guide', enabled: false, language };
+  }
+
+  if (/\b(logout|log out|sign out|bahar niklo)\b/.test(lower)) {
+    return { kind: 'logout', language };
+  }
+
+  // Set category budget by voice: e.g. "Food budget 5000 karo", "Set Transport budget to 3000"
+  if (/\b(budget|limit)\b/.test(lower) && /\d+/.test(lower) && !/\b(kitna|bacha|remaining|how much|left|status)\b/.test(lower)) {
+    const budgetCat = detectCategoryMention(lower);
+    const amtMatch = lower.match(/\d+/);
+    if (budgetCat && amtMatch) {
+      const amount = Number(amtMatch[0]);
+      if (amount > 0) {
+        return { kind: 'set_budget', category: budgetCat, amount: Math.round(amount), language };
+      }
+    }
+  }
+
+  // Log recurring expense by voice: e.g. "Doodh log karo", "Rent add karo", "Bijli bill bhar do"
+  if (
+    /\b(log|recurring|bhar|add)\b/.test(lower) &&
+    !/\d/.test(lower) &&
+    /\b(doodh|milk|rent|kiraya|makaan|bijli|electricity|recharge|mobile|phone)\b/.test(lower)
+  ) {
+    const kwMatch = lower.match(/\b(doodh|milk|rent|kiraya|makaan|bijli|electricity|recharge|mobile|phone)\b/);
+    if (kwMatch) {
+      return { kind: 'log_recurring', keyword: kwMatch[1], language };
+    }
+  }
+
+  // Filter History by category: "Sirf Food dikhao", "Show only Transport", "Sab dikhao"
+  if (/\b(sab dikhao|show all|all categories|saare dikhao|sabhi dikhao|filter hatao)\b/.test(lower)) {
+    return { kind: 'filter_history_category', category: 'All', language };
+  }
+  if (/\b(sirf|only|filter)\b/.test(lower) && detectCategoryMention(lower)) {
+    const filterCat = detectCategoryMention(lower);
+    if (filterCat) {
+      return { kind: 'filter_history_category', category: filterCat, language };
+    }
+  }
+
+  // Delete entry in History by voice: "Aakhri kharch delete karo", "Delete last entry", "Sabzi delete karo"
+  if (/\b(delete|hatao|remove|mita|mitao)\b/.test(lower)) {
+    if (/\b(aakhri|akhri|last|latest|recent)\b/.test(lower)) {
+      return { kind: 'delete_history_item', target: 'last', language };
+    }
+    const targetWords = lower
+      .replace(/\b(delete|hatao|remove|mita|mitao|karo|kardo|entry|kharch|history|se|ko|ka|please)\b/g, ' ')
+      .trim();
+    return {
+      kind: 'delete_history_item',
+      target: targetWords || 'last',
+      language,
+    };
+  }
+
+  // Time-period cashflow queries (opens History tab + replies with period cashflow)
+  const cashflowRange = parseCashflowTimeRange(lower, trimmed);
+  if (cashflowRange) {
+    return { kind: 'cashflow_history', timeRange: cashflowRange, language };
+  }
+
+  // Navigation commands
+  const navTab: TabId | null = /\b(budget|budgets)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab)\b/.test(lower)
+    ? 'budgets'
+    : /\b(history|hisab|ledger|transactions)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab)\b/.test(lower)
+      ? 'history'
+      : /\b(report|reports|chart|charts)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|suna|read|tab)\b/.test(lower)
+        ? 'reports'
+        : /\b(home|wapas)\b/.test(lower) && /\b(kholo|open|jao|chalo|go)\b/.test(lower)
+          ? 'home'
+          : null;
+
+  if (navTab) {
+    const readReport = navTab === 'reports' && /\b(suna|sunao|read|bol|speak)\b/.test(lower);
+    return { kind: 'navigate', tab: navTab, readReport, language };
+  }
+
+  // Conversational financial queries
+  const isQuestion =
+    trimmed.includes('?') ||
+    /\b(kitna|kitni|kitne|how much|bacha|remaining|baki|left|total|status)\b/.test(lower);
+
+  if (isQuestion) {
+    const category = detectCategoryMention(lower);
+    if (category && /\b(budget|bacha|remaining|baki|left|limit)\b/.test(lower)) {
+      return { kind: 'query', queryType: 'category_budget', category, language };
+    }
+    if (category && /\b(kharch|spend|spent|hua)\b/.test(lower)) {
+      return { kind: 'query', queryType: 'category_spend', category, language };
+    }
+    if (/\b(hafta|hafte|week|weekly|7 days|saat din)\b/.test(lower)) {
+      return { kind: 'query', queryType: 'week', language };
+    }
+    if (/\b(aaj|today|aaje)\b/.test(lower)) {
+      return { kind: 'query', queryType: 'today', language };
+    }
+    if (/\b(mahina|mahine|month|monthly)\b/.test(lower)) {
+      return { kind: 'query', queryType: 'month', language };
+    }
+    if (/\b(budget|bacha|remaining|left)\b/.test(lower)) {
+      return { kind: 'query', queryType: 'total_budget', language };
+    }
+    if (/\b(kharch|spend|spent|hua|hisab)\b/.test(lower)) {
+      return { kind: 'query', queryType: 'week', language };
+    }
+  }
+
+  // Expense extraction
+  const now = options?.now ?? new Date();
+  const isYesterday = /\b(kal|yesterday)\b/.test(lower) && !/\b(aaj|today|aaje)\b/.test(lower);
+  const dateISO = isYesterday ? getDateOffsetISO(-1, now) : getTodayISO(now);
+
+  // Clean fillers while keeping numbers & item words
+  const tokensWithoutFillers = normalized
+    .split(/\s+/)
+    .filter((w) => !FILLER_WORDS.has(w))
+    .join(' ');
+
+  // Split multi-item segments on "aur", "and", "phir", "fir", "plus", ",", "&"
+  const rawSegments = tokensWithoutFillers
+    .split(/\b(?:aur|and|phir|fir|plus|tatha|evam)\b|[,;&+]/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const items: PendingExpense[] = [];
+  rawSegments.forEach((seg, idx) => {
+    const parsed = extractItemAndAmount(seg, dateISO, idx);
+    if (parsed) {
+      items.push(parsed);
+    }
+  });
+
+  if (items.length > 0) {
+    return {
+      kind: 'expenses',
+      items,
+      language,
+      cleanedText: tokensWithoutFillers,
+    };
+  }
+
+  // If user mentioned a known item/expense word without any amount, treat as cut-off/noisy speech (do NOT guess!)
+  const hasKnownCategoryWord =
+    inferCategory(lower) !== 'Others' || /\b(kharch|diya|rupaye|spent|paid)\b/.test(lower);
+
+  if (hasKnownCategoryWord && !/\d/.test(lower)) {
+    return { kind: 'unclear_noise', reason: 'missing_amount', language };
+  }
+
+  // Very short / gibberish / single filler
+  const meaningfulWords = lower
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !FILLER_WORDS.has(w) && !STOP_ITEM_WORDS.has(w));
+  if (meaningfulWords.length === 0) {
+    return { kind: 'unclear_noise', reason: 'noisy', language };
+  }
+
+  return { kind: 'unrecognized', language };
+}
+
+export function buildConfirmationSpeech(items: PendingExpense[]): string {
+  const parts = items.map((it) => `${it.item}, ${Math.round(it.amount)} rupaye.`);
+  return `${parts.join(' ')} Sahi hai? Haan ya Nahi bolein.`;
+}
+
+export type LoginVoiceStep = 'mobile' | 'pin' | 'name' | 'email' | 'otp';
+
+export type LoginVoiceIntent =
+  | { kind: 'mobile'; mobile: string }
+  | { kind: 'pin'; pin: string }
+  | { kind: 'name'; name: string }
+  | { kind: 'email'; email: string }
+  | { kind: 'otp'; otp: string }
+  | { kind: 'resend_otp' }
+  | { kind: 'help' }
+  | { kind: 'unclear' };
+
+function normalizeSpokenEmail(raw: string): string | null {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:mera email|my email is|email is|email)\s+/i, '')
+    .replace(/\s+(?:hai|he)$/i, '')
+    .replace(/\b(?:at the rate of|at the rate|at)\b/g, '@')
+    .replace(/\bdot\b/g, '.')
+    .replace(/\s+/g, '');
+
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleaned)) {
+    return cleaned;
+  }
+  return null;
+}
+
+export function parseLoginVoiceCommand(
+  rawTranscript: string,
+  context: {
+    hasMobile: boolean;
+    hasPin: boolean;
+    hasName: boolean;
+    hasEmail: boolean;
+    hasOtpSent: boolean;
+  },
+): LoginVoiceIntent {
+  const trimmed = rawTranscript.trim();
+  if (!trimmed) return { kind: 'unclear' };
+
+  const normalizedScript = normalizeScriptAndDigits(trimmed);
+  const normalized = normalizeNumberWords(normalizedScript).toLowerCase();
+
+  if (/\b(help|madad|guide|kya bolu)\b/.test(normalized)) {
+    return { kind: 'help' };
+  }
+
+  const digitsOnly = normalized.replace(/\D/g, '');
+
+  // Ask & accept ONLY ONE value per step:
+  // Step 1: 10-digit mobile number
+  if (!context.hasMobile) {
+    if (digitsOnly.length === 10) {
+      return { kind: 'mobile', mobile: digitsOnly };
+    }
+    return { kind: 'unclear' };
+  }
+
+  // Step 2: 4-digit PIN
+  if (!context.hasPin) {
+    if (digitsOnly.length === 4) {
+      return { kind: 'pin', pin: digitsOnly };
+    }
+    return { kind: 'unclear' };
+  }
+
+  // Step 3: User Name
+  if (!context.hasName) {
+    if (digitsOnly.length > 0 && trimmed.replace(/\d/g, '').trim().length < 2) {
+      return { kind: 'unclear' };
+    }
+    const stripped = trimmed
+      .replace(/^(?:arre|arey|umm|haan|ji|mera naam|my name is|i am|this is|name is|naam)\s+/i, '')
+      .replace(/\s+(?:hai|he|hoon|hu)$/i, '')
+      .replace(/[0-9?!.,]/g, '')
+      .trim();
+
+    if (stripped.length >= 2) {
+      return { kind: 'name', name: toTitleCase(stripped) };
+    }
+    return { kind: 'unclear' };
+  }
+
+  // Step 4: Email Address (supports spoken "yash at gmail dot com")
+  if (!context.hasEmail) {
+    const email = normalizeSpokenEmail(trimmed);
+    if (email) {
+      return { kind: 'email', email };
+    }
+    return { kind: 'unclear' };
+  }
+
+  // Step 5: 6-digit real Email OTP verification
+  if (context.hasOtpSent) {
+    if (/\b(resend|dobara bhejo|new otp|naya otp|phir se bhejo)\b/.test(normalized)) {
+      return { kind: 'resend_otp' };
+    }
+    if (digitsOnly.length === 6) {
+      return { kind: 'otp', otp: digitsOnly };
+    }
+    return { kind: 'unclear' };
+  }
+
+  return { kind: 'unclear' };
+}

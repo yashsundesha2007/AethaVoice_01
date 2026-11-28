@@ -1,0 +1,347 @@
+import { useState } from 'react';
+import { AlertTriangle, Minus, Plus, PlusCircle, Repeat, Zap } from 'lucide-react';
+import { CATEGORIES, CATEGORY_META } from '../constants';
+import type { Category, RecurringExpense, Transaction } from '../types';
+import { getMonthCategorySpend } from '../utils/budgetAndQueries';
+import { formatINR } from '../utils/dateUtils';
+
+interface BudgetsTabProps {
+  transactions: Transaction[];
+  budgets: Record<Category, number>;
+  recurring: RecurringExpense[];
+  onUpdateBudget: (category: Category, newLimit: number) => void;
+  onLogRecurring: (item: RecurringExpense) => void;
+  onAddRecurring: (item: Omit<RecurringExpense, 'id'>) => void;
+}
+
+export function BudgetsTab({
+  transactions,
+  budgets,
+  recurring,
+  onUpdateBudget,
+  onLogRecurring,
+  onAddRecurring,
+}: BudgetsTabProps) {
+  const [showAddRecurring, setShowAddRecurring] = useState(false);
+  const [recLabel, setRecLabel] = useState('');
+  const [recAmount, setRecAmount] = useState('');
+  const [recCategory, setRecCategory] = useState<Category>('Bills');
+
+  const handleAddRecurring = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = Number(recAmount);
+    if (!recLabel.trim() || Number.isNaN(amt) || amt <= 0) return;
+    onAddRecurring({
+      label: recLabel.trim(),
+      hindiLabel: recLabel.trim(),
+      amount: Math.round(amt),
+      category: recCategory,
+    });
+    setRecLabel('');
+    setRecAmount('');
+    setShowAddRecurring(false);
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+      {/* Monthly Category Budgets */}
+      <section aria-label="Monthly Category Budgets">
+        <div style={{ marginBottom: '12px' }}>
+          <h2 style={{ margin: 0, fontSize: '24px', fontWeight: 800 }}>
+            Monthly Budgets (Mahine ka Budget)
+          </h2>
+          <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)' }}>
+            Amber warning at <strong>80%</strong> • Red alert at <strong>100%+</strong>
+          </p>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+            gap: '14px',
+          }}
+        >
+          {CATEGORIES.map((cat) => {
+            const meta = CATEGORY_META[cat];
+            const limit = budgets[cat] ?? 0;
+            const spent = getMonthCategorySpend(transactions, cat);
+            const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+            const clampedWidth = Math.min(100, Math.max(0, pct));
+
+            const isExceeded = pct >= 100;
+            const isWarning = !isExceeded && pct >= 80;
+
+            const statusColor = isExceeded ? '#DC2626' : isWarning ? '#D97706' : '#059669';
+            const cardBg = isExceeded ? '#FEF2F2' : isWarning ? '#FFFBEB' : '#FFFFFF';
+            const cardBorder = isExceeded ? '#DC2626' : isWarning ? '#D97706' : 'var(--border-color)';
+
+            return (
+              <div
+                key={cat}
+                className="card"
+                data-testid={`budget-card-${cat}`}
+                style={{
+                  background: cardBg,
+                  borderColor: cardBorder,
+                  borderWidth: isExceeded || isWarning ? '3px' : '2px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontSize: '21px', fontWeight: 800 }}>{meta.label}</div>
+                    <div style={{ fontSize: '16px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                      {meta.hindiLabel}
+                    </div>
+                  </div>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '4px 12px',
+                      borderRadius: '999px',
+                      background: '#FFFFFF',
+                      border: `2px solid ${statusColor}`,
+                      color: statusColor,
+                      fontWeight: 800,
+                      fontSize: '16px',
+                    }}
+                  >
+                    {(isExceeded || isWarning) && <AlertTriangle size={18} aria-hidden="true" />}
+                    {pct}%
+                  </span>
+                </div>
+
+                {/* Thick Progress Bar */}
+                <div
+                  role="progressbar"
+                  aria-valuenow={pct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={`${cat} budget used ${pct}%`}
+                  style={{
+                    width: '100%',
+                    height: '18px',
+                    borderRadius: '999px',
+                    background: '#E2E8F0',
+                    overflow: 'hidden',
+                    border: '1px solid #CBD5E1',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${clampedWidth}%`,
+                      height: '100%',
+                      background: statusColor,
+                      borderRadius: '999px',
+                      transition: 'width 0.25s ease, background-color 0.25s ease',
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <span className="currency-md" style={{ color: statusColor }}>
+                      {formatINR(spent)}
+                    </span>{' '}
+                    <span style={{ color: 'var(--text-secondary)', fontWeight: 700 }}>
+                      / {formatINR(limit)}
+                    </span>
+                  </div>
+                  <span style={{ fontSize: '16px', fontWeight: 700, color: statusColor }}>
+                    {limit - spent >= 0
+                      ? `${formatINR(limit - spent)} bacha hai`
+                      : `${formatINR(spent - limit)} zyada!`}
+                  </span>
+                </div>
+
+                {/* Budget Limit Adjusters */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', paddingTop: '6px', borderTop: '1px solid var(--border-color)' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ minHeight: '46px', padding: '6px 12px' }}
+                    aria-label={`Decrease ${cat} budget by 500`}
+                    onClick={() => onUpdateBudget(cat, Math.max(500, limit - 500))}
+                  >
+                    <Minus size={18} /> 500
+                  </button>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={100}
+                    step={100}
+                    aria-label={`Monthly limit for ${cat}`}
+                    className="input-lg"
+                    style={{ width: '125px', minHeight: '46px', padding: '6px 10px' }}
+                    value={limit}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (!Number.isNaN(val) && val >= 0) {
+                        onUpdateBudget(cat, Math.round(val));
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ minHeight: '46px', padding: '6px 12px' }}
+                    aria-label={`Increase ${cat} budget by 500`}
+                    onClick={() => onUpdateBudget(cat, limit + 500)}
+                  >
+                    <Plus size={18} /> 500
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 1-Tap Recurring Expenses */}
+      <section className="card" aria-label="1-Tap Recurring Expenses">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Repeat size={24} color="#059669" aria-hidden="true" />
+            <div>
+              <h2 style={{ margin: 0, fontSize: '23px', fontWeight: 800 }}>
+                1-Tap Recurring Expenses (Rozana / Mahine ke Kharch)
+              </h2>
+              <div style={{ fontSize: '16px', color: 'var(--text-secondary)' }}>
+                Tap once to log Milk, Rent, Electricity or Recharge instantly.
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setShowAddRecurring((s) => !s)}
+          >
+            <PlusCircle size={20} aria-hidden="true" />
+            {showAddRecurring ? 'Close' : 'New Shortcut'}
+          </button>
+        </div>
+
+        {showAddRecurring && (
+          <form
+            onSubmit={handleAddRecurring}
+            style={{
+              background: 'var(--bg-subtle)',
+              padding: '14px',
+              borderRadius: '14px',
+              border: '2px solid var(--border-color)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+              gap: '10px',
+              alignItems: 'end',
+              marginBottom: '14px',
+            }}
+          >
+            <div>
+              <label htmlFor="rec-label" style={{ display: 'block', fontWeight: 700, marginBottom: '4px' }}>
+                Name
+              </label>
+              <input
+                id="rec-label"
+                type="text"
+                required
+                placeholder="e.g. Newspaper / Maid"
+                className="input-lg"
+                value={recLabel}
+                onChange={(e) => setRecLabel(e.target.value)}
+              />
+            </div>
+            <div>
+              <label htmlFor="rec-amount" style={{ display: 'block', fontWeight: 700, marginBottom: '4px' }}>
+                Amount (₹)
+              </label>
+              <input
+                id="rec-amount"
+                type="number"
+                inputMode="numeric"
+                required
+                min={1}
+                placeholder="500"
+                className="input-lg"
+                value={recAmount}
+                onChange={(e) => setRecAmount(e.target.value)}
+              />
+            </div>
+            <div>
+              <label htmlFor="rec-cat" style={{ display: 'block', fontWeight: 700, marginBottom: '4px' }}>
+                Category
+              </label>
+              <select
+                id="rec-cat"
+                className="input-lg"
+                value={recCategory}
+                onChange={(e) => setRecCategory(e.target.value as Category)}
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button type="submit" className="btn btn-primary" style={{ minHeight: '54px' }}>
+              Add Shortcut
+            </button>
+          </form>
+        )}
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+            gap: '12px',
+          }}
+        >
+          {recurring.map((item) => {
+            const meta = CATEGORY_META[item.category];
+            return (
+              <div
+                key={item.id}
+                style={{
+                  padding: '16px',
+                  borderRadius: '16px',
+                  background: 'var(--bg-page)',
+                  border: '2px solid var(--border-color)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '20px', fontWeight: 800 }}>{item.label}</div>
+                  <div style={{ fontSize: '16px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    {item.hindiLabel} • {item.category}
+                  </div>
+                  <div className="currency-md" style={{ color: meta.color, marginTop: '6px' }}>
+                    {formatINR(item.amount)}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ width: '100%' }}
+                  onClick={() => onLogRecurring(item)}
+                >
+                  <Zap size={20} aria-hidden="true" />
+                  1-Tap Log ({formatINR(item.amount)})
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
