@@ -164,4 +164,8 @@ export const SAMPLE_VOICE_PHRASES: readonly { label: string; phrase: string }[] 
     label: 'Open & Read Report',
     phrase: 'Report dikhao aur suna do',
   },
+  {
+    label: 'Switch Language',
+    phrase: 'Switch to English',
+  },
 ];

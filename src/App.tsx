@@ -206,9 +206,13 @@ export function App() {
 
   const recognitionLangRef = useRef<SpeechLocale>('hi-IN');
   const voiceSpeakRef = useRef<
-    (text: string, opts?: { listenAfter?: boolean; listenLang?: SpeechLocale }) => void
+    (
+      text: string,
+      opts?: { listenAfter?: boolean; listenLang?: SpeechLocale; ttsLang?: SpeechLocale },
+    ) => void
   >(() => {});
   const voiceStopSpeakRef = useRef<() => void>(() => {});
+  const voiceSetLangRef = useRef<(lang: SpeechLocale) => void>(() => {});
 
   const commitPendingExpenses = useCallback((itemsToSave: PendingExpense[], rawTranscript?: string) => {
     if (itemsToSave.length === 0) return;
@@ -933,6 +937,14 @@ export function App() {
         return;
       }
 
+      if (parsed.kind === 'change_language') {
+        voiceSetLangRef.current(parsed.locale);
+        const msgs = getLocaleMessages(parsed.locale);
+        setAssistantMessage(msgs.langSwitched);
+        voiceSpeakRef.current(msgs.langSwitched, { ttsLang: parsed.locale });
+        return;
+      }
+
       if (parsed.kind === 'set_budget') {
         const locale = recognitionLangRef.current;
         const msgs = getLocaleMessages(locale);
@@ -1184,7 +1196,8 @@ export function App() {
     recognitionLangRef.current = voice.recognitionLang;
     voiceSpeakRef.current = voice.speak;
     voiceStopSpeakRef.current = voice.stopSpeaking;
-  }, [voice.recognitionLang, voice.speak, voice.stopSpeaking]);
+    voiceSetLangRef.current = voice.setRecognitionLang;
+  }, [voice.recognitionLang, voice.speak, voice.stopSpeaking, voice.setRecognitionLang]);
 
   const cashflowSummary = useMemo<CashflowSummary | null>(() => {
     if (historyTimeRange.kind === 'all') return null;
@@ -1393,7 +1406,7 @@ export function App() {
     const msgs = getLocaleMessages(newLang);
     setAssistantMessage(msgs.langSwitched);
     if (voiceGuideRef.current) {
-      voice.speak(msgs.langSwitched);
+      voice.speak(msgs.langSwitched, { ttsLang: newLang });
     }
   };
 

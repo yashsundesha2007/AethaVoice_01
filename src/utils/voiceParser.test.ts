@@ -728,4 +728,28 @@ describe('budgetAndQueries', () => {
       expect(spokenNum.items[0].category).toBe('Food');
     }
   });
+
+  it('parses voice commands to switch speech/UI language across English, Hinglish, Devanagari, and native scripts', () => {
+    expect(parseVoiceInput('Switch to English')).toMatchObject({ kind: 'change_language', locale: 'en-IN' });
+    expect(parseVoiceInput('Change language to Hindi')).toMatchObject({ kind: 'change_language', locale: 'hi-IN' });
+    expect(parseVoiceInput('Bhasha Gujarati karo')).toMatchObject({ kind: 'change_language', locale: 'gu-IN' });
+    expect(parseVoiceInput('English me baat karo')).toMatchObject({ kind: 'change_language', locale: 'en-IN' });
+    expect(parseVoiceInput('भाषा हिंदी करो')).toMatchObject({ kind: 'change_language', locale: 'hi-IN' });
+    expect(parseVoiceInput('अंग्रेजी में बोलो')).toMatchObject({ kind: 'change_language', locale: 'en-IN' });
+    expect(parseVoiceInput('मराठी में बोलो')).toMatchObject({ kind: 'change_language', locale: 'mr-IN' });
+    expect(parseVoiceInput('ગુજરાતી')).toMatchObject({ kind: 'change_language', locale: 'gu-IN' });
+    expect(parseVoiceInput('Switch to Tamil')).toMatchObject({ kind: 'change_language', locale: 'ta-IN' });
+    expect(parseVoiceInput('Telugu language')).toMatchObject({ kind: 'change_language', locale: 'te-IN' });
+    expect(parseVoiceInput('Bengali')).toMatchObject({ kind: 'change_language', locale: 'bn-IN' });
+    expect(parseVoiceInput('Kannada me bolo')).toMatchObject({ kind: 'change_language', locale: 'kn-IN' });
+    expect(parseVoiceInput('Malayalam')).toMatchObject({ kind: 'change_language', locale: 'ml-IN' });
+    expect(parseVoiceInput('Punjabi karo')).toMatchObject({ kind: 'change_language', locale: 'pa-IN' });
+
+    // Expenses mentioning a language word alongside an amount must still log expenses
+    const bookExpense = parseVoiceInput('Hindi book 200', { now: FIXED_NOW });
+    expect(bookExpense.kind).toBe('expenses');
+    if (bookExpense.kind === 'expenses') {
+      expect(bookExpense.items[0].amount).toBe(200);
+    }
+  });
 });

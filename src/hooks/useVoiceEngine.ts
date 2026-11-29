@@ -493,9 +493,9 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   }, [recognitionLang, startAudioMonitor, stopAudioMonitor, stopSpeaking, ttsSupported]);
 
   const getMatchedNativeVoice = useCallback(
-    (voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null => {
+    (voices: SpeechSynthesisVoice[], langOverride?: SpeechLocale): SpeechSynthesisVoice | null => {
       if (!voices.length) return null;
-      const preferredCode = recognitionLang.toLowerCase();
+      const preferredCode = (langOverride ?? recognitionLang).toLowerCase();
       const preferredPrefix = preferredCode.split('-')[0];
       return (
         voices.find((v) => v.lang.toLowerCase() === preferredCode) ||
@@ -511,10 +511,11 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   const nativeVoiceName = matchedNativeVoice?.name ?? null;
 
   const prepareUtterance = useCallback(
-    (rawText: string): SpeechSynthesisUtterance => {
+    (rawText: string, langOverride?: SpeechLocale): SpeechSynthesisUtterance => {
+      const targetLang = langOverride ?? recognitionLang;
       const voices = ttsSupported ? window.speechSynthesis.getVoices() : [];
       const activeList = voices.length > 0 ? voices : availableVoices;
-      const nativeVoice = getMatchedNativeVoice(activeList);
+      const nativeVoice = getMatchedNativeVoice(activeList, targetLang);
 
       if (nativeVoice) {
         // For hi-IN native Hindi voice (e.g. Google हिन्दी), convert any Latin/Hinglish tokens
@@ -522,7 +523,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
         // so it never spells `R-U-P-A-Y-E` or `B-O-L-E-I-N` letter-by-letter.
         const cleaned = rawText.replace(/\bcashflow\b/gi, 'cash flow');
         const speechText =
-          recognitionLang === 'hi-IN' ? convertHinglishToDevanagari(cleaned) : cleaned;
+          targetLang === 'hi-IN' ? convertHinglishToDevanagari(cleaned) : cleaned;
         const utt = new SpeechSynthesisUtterance(speechText);
         utt.voice = nativeVoice;
         utt.lang = nativeVoice.lang;
@@ -558,7 +559,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
         utt.voice = englishVoice;
         utt.lang = englishVoice.lang;
       } else {
-        utt.lang = getLocaleMessages(recognitionLang) ? 'en-IN' : 'en-US';
+        utt.lang = getLocaleMessages(targetLang) ? 'en-IN' : 'en-US';
       }
       return utt;
     },
@@ -568,7 +569,12 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   const speak = useCallback(
     (
       text: string,
-      options?: { listenAfter?: boolean; listenLang?: SpeechLocale; onDone?: () => void },
+      options?: {
+        listenAfter?: boolean;
+        listenLang?: SpeechLocale;
+        ttsLang?: SpeechLocale;
+        onDone?: () => void;
+      },
     ) => {
       if (isAssistantMutedRef.current) {
         options?.onDone?.();
@@ -606,7 +612,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
 
       const speakNow = () => {
         if (sequenceCancelledRef.current || isAssistantMutedRef.current) return;
-        const utterance = prepareUtterance(text);
+        const utterance = prepareUtterance(text, options?.ttsLang);
         utterance.rate = 0.95;
         utterance.pitch = 1.0;
 

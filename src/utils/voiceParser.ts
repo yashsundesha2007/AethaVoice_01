@@ -500,6 +500,28 @@ const DEVANAGARI_WORD_MAP: Record<string, string> = {
   'चेंज': 'change',
   'बदलो': 'badlo',
   'डैशबोर्ड': 'dashboard',
+  'भाषा': 'bhasha',
+  'लैंग्वेज': 'language',
+  'हिंदी': 'hindi',
+  'हिन्दी': 'hindi',
+  'हिंग्लिश': 'hinglish',
+  'इंग्लिश': 'english',
+  'अंग्रेजी': 'english',
+  'गुजराती': 'gujarati',
+  'मराठी': 'marathi',
+  'तमिल': 'tamil',
+  'तेलुगु': 'telugu',
+  'तेलुगू': 'telugu',
+  'बंगाली': 'bengali',
+  'बांग्ला': 'bangla',
+  'कन्नड़': 'kannada',
+  'कन्नड': 'kannada',
+  'मलयालम': 'malayalam',
+  'पंजाबी': 'punjabi',
+  'बात': 'baat',
+  'स्विच': 'switch',
+  'स्पीक': 'speak',
+  'सेलेक्ट': 'select',
 };
 
 const GUJARATI_WORD_MAP: Record<string, string> = {
@@ -1128,6 +1150,40 @@ function parseCashflowTimeRange(lower: string, trimmed: string): HistoryTimeRang
   return null;
 }
 
+const LANGUAGE_SWITCH_TABLE: ReadonlyArray<readonly [SpeechLocale, RegExp]> = [
+  ['hi-IN', /\b(?:hindi|hinglish)\b/],
+  ['en-IN', /\b(?:english|angrezi|angreji)\b/],
+  ['gu-IN', /\b(?:gujarati|gujrati)\b|ગુજરાતી/],
+  ['mr-IN', /\bmarathi\b|मराठी/],
+  ['ta-IN', /\btamil\b|தமிழ்/],
+  ['te-IN', /\btelugu\b|తెలుగు/],
+  ['bn-IN', /\b(?:bengali|bangla)\b|বাংলা/],
+  ['kn-IN', /\bkannada\b|ಕನ್ನಡ/],
+  ['ml-IN', /\bmalayalam\b|മലയാളം/],
+  ['pa-IN', /\b(?:punjabi|panjabi)\b|ਪੰਜਾਬੀ/],
+];
+
+function detectLanguageSwitchCommand(lower: string, rawTrimmed: string): SpeechLocale | null {
+  if (/\d/.test(lower)) return null;
+
+  let matchedLocale: SpeechLocale | null = null;
+  for (const [locale, pattern] of LANGUAGE_SWITCH_TABLE) {
+    if (pattern.test(lower) || pattern.test(rawTrimmed)) {
+      matchedLocale = locale;
+      break;
+    }
+  }
+  if (!matchedLocale) return null;
+
+  const hasLangCue =
+    /\b(?:language|lang|bhasha|speak|bol|bolo|baat|switch|change|badlo|set|select|choose|convert|use|karo|kardo|kar|rakho|chalu|mode|voice|me|mein|to|in|please)\b/.test(
+      lower,
+    ) || /भाषा|બોલો|बोला|பேசு|మాట్లాడు|বলুন|ಮಾತನಾಡಿ|സംസാരിക്കുക|ਬੋਲੋ/.test(rawTrimmed);
+
+  const isShortDirectName = rawTrimmed.split(/\s+/).length <= 2 || lower.split(/\s+/).length <= 2;
+  return hasLangCue || isShortDirectName ? matchedLocale : null;
+}
+
 export function parseVoiceInput(
   rawTranscript: string,
   options?: { awaitingConfirmation?: boolean; now?: Date },
@@ -1209,6 +1265,11 @@ export function parseVoiceInput(
 
   if (/\b(logout|log out|sign out|bahar niklo)\b/.test(lower)) {
     return { kind: 'logout', language };
+  }
+
+  const targetLocale = detectLanguageSwitchCommand(lower, trimmed);
+  if (targetLocale) {
+    return { kind: 'change_language', locale: targetLocale, language };
   }
 
   // Set category budget by voice: e.g. "Food budget 5000 karo", "Set Transport budget to 3000"

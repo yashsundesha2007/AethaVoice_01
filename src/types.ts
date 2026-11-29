@@ -189,6 +189,11 @@ export type ParsedVoiceResult =
       language: DetectedLanguage;
     }
   | {
+      kind: 'change_language';
+      locale: SpeechLocale;
+      language: DetectedLanguage;
+    }
+  | {
       kind: 'unclear_noise';
       reason: 'missing_amount' | 'noisy' | 'empty';
       language: DetectedLanguage;
