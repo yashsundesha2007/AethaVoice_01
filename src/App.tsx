@@ -292,6 +292,21 @@ export function App() {
   }, []);
 
   const enterForgotPinMode = useCallback((fromVoice = false) => {
+    const cleanMobile = loginStateRef.current.mobile.replace(/\D/g, '');
+    const summary = getAccountSummaryByMobile(cleanMobile);
+    if (!summary.exists) {
+      const msg =
+        cleanMobile.length !== 10
+          ? 'Pehle apna registered 10-digit mobile number dalein.'
+          : 'Is mobile number ka koi existing account nahi mila. Pehle Sign Up karein.';
+      setLoginError(msg);
+      setLoginVoiceFeedback(msg);
+      if (fromVoice) {
+        voiceSpeakRef.current(msg, { listenAfter: true });
+      }
+      return;
+    }
+
     setLoginError(null);
     setForgotSuccessMsg(null);
     setForgotMode(true);
@@ -301,13 +316,12 @@ export function App() {
     setForgotConfirmPin('');
     setForgotEmail('');
     setStaticOtpCode(null);
-    const hasMobile = loginStateRef.current.mobile.replace(/\D/g, '').length === 10;
-    const prompt = hasMobile ? LOGIN_GUIDE_PROMPTS.askForgotEmail : LOGIN_GUIDE_PROMPTS.askForgotMobile;
+    const prompt = LOGIN_GUIDE_PROMPTS.askForgotEmail;
     setLoginVoiceFeedback(prompt);
     if (fromVoice) {
       voiceSpeakRef.current(prompt, {
         listenAfter: true,
-        listenLang: hasMobile ? 'en-IN' : 'hi-IN',
+        listenLang: 'en-IN',
       });
     }
   }, []);

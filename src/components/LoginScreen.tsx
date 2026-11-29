@@ -802,22 +802,24 @@ export function LoginScreen({
                       <ShieldCheck size={20} color="#059669" aria-hidden="true" />
                       2. 4-Digit PIN
                     </label>
-                    <button
-                      type="button"
-                      onClick={onOpenForgotPin}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        padding: '4px 6px',
-                        color: 'var(--emerald-dark)',
-                        fontWeight: 800,
-                        fontSize: '14px',
-                        textDecoration: 'underline',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Forgot PIN? (PIN Bhool Gaye?)
-                    </button>
+                    {isExistingUser && (
+                      <button
+                        type="button"
+                        onClick={onOpenForgotPin}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          padding: '4px 6px',
+                          color: 'var(--emerald-dark)',
+                          fontWeight: 800,
+                          fontSize: '14px',
+                          textDecoration: 'underline',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Forgot PIN? (PIN Bhool Gaye?)
+                      </button>
+                    )}
                   </div>
                   <div style={{ display: 'flex', gap: '10px' }}>
                     <input
