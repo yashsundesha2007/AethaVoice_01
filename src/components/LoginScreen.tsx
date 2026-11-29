@@ -24,6 +24,7 @@ interface LoginScreenProps {
   email: string;
   otpInput: string;
   otpSent: boolean;
+  staticOtpCode: string | null;
   otpSending: boolean;
   otpVerifying: boolean;
   error: string | null;
@@ -59,6 +60,7 @@ export function LoginScreen({
   email,
   otpInput,
   otpSent,
+  staticOtpCode,
   otpSending,
   otpVerifying,
   error,
@@ -484,12 +486,32 @@ export function LoginScreen({
                   }}
                 >
                   <div style={{ fontWeight: 800, color: 'var(--emerald-dark)', fontSize: '18px' }}>
-                    6-Digit OTP Sent to {email}
+                    {staticOtpCode ? `Instant Verification OTP (${email})` : `6-Digit OTP Sent to ${email}`}
                   </div>
-                  <div style={{ marginTop: '4px', fontSize: '16px', fontWeight: 600 }}>
-                    Hello <strong>{name}</strong>, please check your email inbox (or spam folder) and enter or speak the
-                    6-digit OTP.
-                  </div>
+                  {staticOtpCode ? (
+                    <div style={{ marginTop: '8px', fontSize: '17px', fontWeight: 700 }}>
+                      Your 6-Digit OTP:{' '}
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          padding: '2px 12px',
+                          borderRadius: '10px',
+                          background: '#FFFFFF',
+                          border: '2px solid var(--emerald)',
+                          fontSize: '24px',
+                          letterSpacing: '0.16em',
+                          fontWeight: 800,
+                        }}
+                      >
+                        {staticOtpCode}
+                      </span>
+                    </div>
+                  ) : (
+                    <div style={{ marginTop: '4px', fontSize: '16px', fontWeight: 600 }}>
+                      Hello <strong>{name}</strong>, please check your email inbox (or spam folder) and enter or speak
+                      the 6-digit OTP.
+                    </div>
+                  )}
                 </div>
 
                 <div>

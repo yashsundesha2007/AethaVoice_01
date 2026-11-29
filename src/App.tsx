@@ -78,6 +78,7 @@ export function App() {
   const [loginEmail, setLoginEmail] = useState('');
   const [loginOtpInput, setLoginOtpInput] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [staticOtpCode, setStaticOtpCode] = useState<string | null>(null);
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -244,6 +245,7 @@ export function App() {
     setLoginPin('');
     setLoginOtpInput('');
     setOtpSent(false);
+    setStaticOtpCode(null);
     setLoginError(null);
     setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askMobile);
   }, []);
@@ -295,8 +297,11 @@ export function App() {
           return false;
         }
         setOtpSent(true);
+        setStaticOtpCode(res.staticOtp ?? null);
         setLoginOtpInput('');
-        const otpSpeech = buildOtpSentSpeech(cleanName, cleanEmail);
+        const otpSpeech = res.staticOtp
+          ? `${cleanName} ji, aapka 6-digit OTP hai: ${res.staticOtp.split('').join(' ')}. Kripya apna 6-digit OTP bolein.`
+          : buildOtpSentSpeech(cleanName, cleanEmail);
         setLoginVoiceFeedback(otpSpeech);
         if (fromVoice) {
           voiceSpeakRef.current(otpSpeech, { listenAfter: true });
@@ -340,6 +345,7 @@ export function App() {
         const res = loginWithMobilePin(st.mobile, st.pin, st.name, st.email);
         if (res.ok) {
           setOtpSent(false);
+          setStaticOtpCode(null);
           setLoginOtpInput('');
           handleLoginSuccess(res.profile, fromVoice);
         } else {
@@ -827,6 +833,7 @@ export function App() {
         email={loginEmail}
         otpInput={loginOtpInput}
         otpSent={otpSent}
+        staticOtpCode={staticOtpCode}
         otpSending={otpSending}
         otpVerifying={otpVerifying}
         error={loginError}
@@ -874,6 +881,7 @@ export function App() {
         }}
         onCancelOtp={() => {
           setOtpSent(false);
+          setStaticOtpCode(null);
           setLoginOtpInput('');
           setLoginError(null);
         }}
