@@ -19,6 +19,7 @@ import {
   parseVoiceInput,
 } from './voiceParser';
 import { getTabGuidePrompt } from './voiceGuidePrompts';
+import { transliterateIndicToLatin } from './indianTransliterate';
 import type { Transaction } from '../types';
 import { DEFAULT_BUDGETS } from '../constants';
 
@@ -120,6 +121,8 @@ describe('parseVoiceInput', () => {
     expect(gujConfirm).toContain('રૂપિયા');
     expect(getTabGuidePrompt('home', 'gu-IN').spokenGuide).toContain('વોઇસ હોમ');
     expect(getTabGuidePrompt('settings', 'en-IN').spokenGuide).toContain('Settings is open');
+    expect(transliterateIndicToLatin('ભાષા ગુજરાતી પર સેટ થઈ ગઈ છે.')).toMatch(/^[a-zA-Z0-9\s.]+$/);
+    expect(transliterateIndicToLatin('સેવ થઈ ગયું.')).toMatch(/^[a-zA-Z0-9\s.]+$/);
   });
 
   it('parses navigation and report narration commands', () => {

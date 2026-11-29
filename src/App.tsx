@@ -944,18 +944,25 @@ export function App() {
       }
 
       if (parsed.kind === 'set_budget') {
+        const locale = recognitionLangRef.current;
+        const msgs = getLocaleMessages(locale);
         setUserData((prev) => ({
           ...prev,
           budgets: { ...prev.budgets, [parsed.category]: parsed.amount },
         }));
         setActiveTab('budgets');
-        const msg = `${parsed.category} budget ${parsed.amount} rupaye set ho gaya.`;
+        const msg =
+          locale === 'hi-IN'
+            ? `${parsed.category} budget ${parsed.amount} rupaye set ho gaya.`
+            : `${parsed.category}: ${parsed.amount} ${msgs.currencyWord}. ${msgs.saved}`;
         setAssistantMessage(msg);
         voiceSpeakRef.current(msg);
         return;
       }
 
       if (parsed.kind === 'log_recurring') {
+        const locale = recognitionLangRef.current;
+        const msgs = getLocaleMessages(locale);
         const kw = parsed.keyword.toLowerCase();
         const matched = userDataRef.current.recurring.find(
           (r) => r.label.toLowerCase().includes(kw) || r.hindiLabel.toLowerCase().includes(kw),
@@ -972,15 +979,20 @@ export function App() {
           };
           const nextTransactions = [newTx, ...userDataRef.current.transactions];
           setUserData((prev) => ({ ...prev, transactions: nextTransactions }));
-          const alerts = evaluateBudgetAlerts(nextTransactions, userDataRef.current.budgets, [matched.category]);
-          const msg =
-            alerts.length > 0
-              ? `${matched.hindiLabel}, ${matched.amount} rupaye save ho gaya. ${alerts[0].spokenMessage}`
-              : `${matched.hindiLabel}, ${matched.amount} rupaye save ho gaya.`;
+          const alerts = evaluateBudgetAlerts(
+            nextTransactions,
+            userDataRef.current.budgets,
+            [matched.category],
+            new Date(),
+            locale,
+          );
+          const itemLabel = locale === 'hi-IN' ? matched.hindiLabel : matched.label;
+          const base = `${itemLabel}, ${matched.amount} ${msgs.currencyWord}. ${msgs.saved}`;
+          const msg = alerts.length > 0 ? `${base} ${alerts[0].spokenMessage}` : base;
           setAssistantMessage(msg);
           voiceSpeakRef.current(msg);
         } else {
-          const msg = `Mujhe ${parsed.keyword} ka recurring shortcut nahi mila. Kripya amount ke saath bolein.`;
+          const msg = getLocaleMessages(locale).clarifyIntent;
           setAssistantMessage(msg);
           voiceSpeakRef.current(msg);
         }
@@ -988,18 +1000,22 @@ export function App() {
       }
 
       if (parsed.kind === 'filter_history_category') {
+        const msgs = getLocaleMessages(recognitionLangRef.current);
         setHistoryCategoryFilter(parsed.category);
         setActiveTab('history');
         const msg =
-          parsed.category === 'All'
-            ? 'History mein sabhi categories dikh rahi hain.'
-            : `History mein sirf ${parsed.category} dikha raha hoon.`;
+          recognitionLangRef.current === 'hi-IN'
+            ? parsed.category === 'All'
+              ? 'History mein sabhi categories dikh rahi hain.'
+              : `History mein sirf ${parsed.category} dikha raha hoon.`
+            : `${msgs.navTabs.history}: ${parsed.category}`;
         setAssistantMessage(msg);
         voiceSpeakRef.current(msg);
         return;
       }
 
       if (parsed.kind === 'delete_history_item') {
+        const msgs = getLocaleMessages(recognitionLangRef.current);
         const sorted = [...userDataRef.current.transactions].sort(
           (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
         );
@@ -1009,14 +1025,14 @@ export function App() {
             : sorted.find((t) => t.item.toLowerCase().includes(parsed.target.toLowerCase())) ?? sorted[0];
 
         if (!match) {
-          const msg = 'History mein koi entry nahi mili.';
+          const msg = msgs.cancelled;
           setAssistantMessage(msg);
           voiceSpeakRef.current(msg);
           return;
         }
         setActiveTab('history');
         setPendingDeleteTx(match);
-        const ask = `Kya aap ${match.item}, ${Math.round(match.amount)} rupaye delete karna chahte hain? Haan ya Nahi bolein.`;
+        const ask = `${match.item}, ${Math.round(match.amount)} ${msgs.currencyWord}. ${msgs.confirmSuffix}`;
         setAssistantMessage(ask);
         voiceSpeakRef.current(ask, { listenAfter: true });
         return;
@@ -1075,7 +1091,7 @@ export function App() {
         );
         setPendingItems(updated);
         const changed = updated[targetIdx];
-        const reConfirm = `Theek hai, ${changed.item} ${Math.round(changed.amount)} rupaye. Sahi hai? Haan ya Nahi bolein.`;
+        const reConfirm = buildConfirmationSpeech([changed], recognitionLangRef.current);
         setAssistantMessage(reConfirm);
         voiceSpeakRef.current(reConfirm, { listenAfter: true });
         return;
@@ -1216,12 +1232,12 @@ export function App() {
       transactions: nextTransactions,
     }));
 
-    const alerts = evaluateBudgetAlerts(nextTransactions, userData.budgets, [item.category]);
-    if (alerts.length > 0) {
-      voice.speak(`${item.hindiLabel}, ${item.amount} rupaye save ho gaya. ${alerts[0].spokenMessage}`);
-    } else {
-      voice.speak(`${item.hindiLabel}, ${item.amount} rupaye save ho gaya.`);
-    }
+    const locale = voice.recognitionLang;
+    const msgs = getLocaleMessages(locale);
+    const alerts = evaluateBudgetAlerts(nextTransactions, userData.budgets, [item.category], new Date(), locale);
+    const itemLabel = locale === 'hi-IN' ? item.hindiLabel : item.label;
+    const base = `${itemLabel}, ${item.amount} ${msgs.currencyWord}. ${msgs.saved}`;
+    voice.speak(alerts.length > 0 ? `${base} ${alerts[0].spokenMessage}` : base);
   };
 
   const handleAddManualTransaction = (tx: Omit<Transaction, 'id' | 'createdAt'>) => {
@@ -1232,7 +1248,13 @@ export function App() {
     };
     const nextTransactions = [created, ...userData.transactions];
     setUserData((prev) => ({ ...prev, transactions: nextTransactions }));
-    const alerts = evaluateBudgetAlerts(nextTransactions, userData.budgets, [tx.category]);
+    const alerts = evaluateBudgetAlerts(
+      nextTransactions,
+      userData.budgets,
+      [tx.category],
+      new Date(),
+      voice.recognitionLang,
+    );
     if (alerts.length > 0) {
       voice.speak(alerts[0].spokenMessage);
     }
@@ -1652,6 +1674,7 @@ export function App() {
           <ReportsTab
             transactions={userData.transactions}
             budgets={userData.budgets}
+            locale={voice.recognitionLang}
             isSpeaking={voice.isSpeaking}
             autoReadTrigger={autoReadTrigger}
             onSpeakSequence={voice.speakSequence}
@@ -1668,6 +1691,8 @@ export function App() {
             isMicMuted={voice.isMicMuted}
             isAssistantMuted={voice.isAssistantMuted}
             recognitionLang={voice.recognitionLang}
+            hasNativeVoice={voice.hasNativeVoice}
+            nativeVoiceName={voice.nativeVoiceName}
             onToggleVoiceGuide={() => {
               const next = !voiceGuideEnabled;
               setVoiceGuideEnabled(next);

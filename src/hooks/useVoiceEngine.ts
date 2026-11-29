@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { INDIAN_SPEECH_LANGUAGES } from '../constants';
 import type { SpeechLocale } from '../types';
+import { hasIndicScript, transliterateIndicToLatin } from '../utils/indianTransliterate';
 
 const LANG_STORAGE_KEY = 'arthavoice_lang_v1';
 
@@ -84,6 +85,23 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   const [recognitionLang, setRecognitionLangState] = useState<SpeechLocale>(() => loadSavedSpeechLocale());
   const [isMicMuted, setIsMicMuted] = useState(false);
   const [isAssistantMuted, setIsAssistantMuted] = useState(false);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>(() =>
+    typeof window !== 'undefined' && 'speechSynthesis' in window
+      ? window.speechSynthesis.getVoices()
+      : [],
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const syncVoices = () => {
+      setAvailableVoices(window.speechSynthesis.getVoices());
+    };
+    syncVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
+    };
+  }, []);
 
   const setRecognitionLang = useCallback((lang: SpeechLocale) => {
     setRecognitionLangState(lang);
@@ -324,27 +342,59 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     }
   }, [recognitionLang, startAudioMonitor, stopAudioMonitor, stopSpeaking]);
 
-  const pickIndianVoice = useCallback((): SpeechSynthesisVoice | null => {
-    if (!ttsSupported) return null;
-    const voices = window.speechSynthesis.getVoices();
-    if (!voices.length) return null;
-    const preferredCode = recognitionLang.toLowerCase();
-    const preferredPrefix = preferredCode.split('-')[0];
-    const matched =
-      voices.find((v) => v.lang.toLowerCase() === preferredCode) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith(preferredPrefix));
-    if (matched) return matched;
-    if (recognitionLang === 'hi-IN' || recognitionLang === 'en-IN') {
+  const getMatchedNativeVoice = useCallback(
+    (voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null => {
+      if (!voices.length) return null;
+      const preferredCode = recognitionLang.toLowerCase();
+      const preferredPrefix = preferredCode.split('-')[0];
       return (
-        voices.find((v) => v.lang.toLowerCase() === 'hi-in') ||
-        voices.find((v) => v.lang.toLowerCase() === 'en-in') ||
-        voices.find((v) => v.lang.toLowerCase().startsWith('hi')) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith('en')) ||
-        voices[0]
+        voices.find((v) => v.lang.toLowerCase() === preferredCode) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(preferredPrefix)) ||
+        null
       );
-    }
-    return null;
-  }, [recognitionLang, ttsSupported]);
+    },
+    [recognitionLang],
+  );
+
+  const matchedNativeVoice = getMatchedNativeVoice(availableVoices);
+  const hasNativeVoice = Boolean(matchedNativeVoice);
+  const nativeVoiceName = matchedNativeVoice?.name ?? null;
+
+  const prepareUtterance = useCallback(
+    (rawText: string): SpeechSynthesisUtterance => {
+      const voices = ttsSupported ? window.speechSynthesis.getVoices() : [];
+      const activeList = voices.length > 0 ? voices : availableVoices;
+      const nativeVoice = getMatchedNativeVoice(activeList);
+
+      if (nativeVoice) {
+        const utt = new SpeechSynthesisUtterance(rawText);
+        utt.voice = nativeVoice;
+        utt.lang = nativeVoice.lang;
+        return utt;
+      }
+
+      // Browser lacks a native voice for this Indian language (e.g. gu-IN on Windows Chrome).
+      // Transliterate Indic Unicode to phonetic Latin and use an Indian/English voice so TTS still speaks aloud cleanly.
+      const fallbackVoice =
+        activeList.find((v) => v.lang.toLowerCase() === 'hi-in') ||
+        activeList.find((v) => v.lang.toLowerCase() === 'en-in') ||
+        activeList.find((v) => v.lang.toLowerCase().startsWith('hi')) ||
+        activeList.find((v) => v.lang.toLowerCase().startsWith('en')) ||
+        activeList[0] ||
+        null;
+
+      const spokenText = hasIndicScript(rawText) ? transliterateIndicToLatin(rawText) : rawText;
+      const utt = new SpeechSynthesisUtterance(spokenText);
+      if (fallbackVoice) {
+        utt.voice = fallbackVoice;
+        utt.lang = fallbackVoice.lang;
+      } else {
+        utt.lang = 'en-IN';
+      }
+      return utt;
+    },
+    [availableVoices, getMatchedNativeVoice, ttsSupported],
+  );
 
   const speak = useCallback(
     (
@@ -378,14 +428,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       sequenceCancelledRef.current = false;
       window.speechSynthesis.cancel();
 
-      const utterance = new SpeechSynthesisUtterance(text);
-      const voice = pickIndianVoice();
-      if (voice) {
-        utterance.voice = voice;
-        utterance.lang = voice.lang;
-      } else {
-        utterance.lang = recognitionLang;
-      }
+      const utterance = prepareUtterance(text);
       utterance.rate = 0.95;
       utterance.pitch = 1.0;
 
@@ -431,7 +474,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
         }
       }, estimatedMs);
     },
-    [pickIndianVoice, recognitionLang, speechSupported, startListening, stopAudioMonitor, ttsSupported],
+    [prepareUtterance, speechSupported, startListening, stopAudioMonitor, ttsSupported],
   );
 
   const speakSequence = useCallback(
@@ -481,14 +524,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
         const seg = segments[index];
         onSegmentActive(seg.id);
 
-        const utt = new SpeechSynthesisUtterance(seg.text);
-        const voice = pickIndianVoice();
-        if (voice) {
-          utt.voice = voice;
-          utt.lang = voice.lang;
-        } else {
-          utt.lang = 'hi-IN';
-        }
+        const utt = prepareUtterance(seg.text);
         utt.rate = 0.95;
 
         let advanced = false;
@@ -506,7 +542,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
 
       speakNext();
     },
-    [pickIndianVoice, stopSpeaking, ttsSupported],
+    [prepareUtterance, stopSpeaking, ttsSupported],
   );
 
   const toggleMicMute = useCallback(() => {
@@ -575,6 +611,8 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     micError,
     noiseLevel,
     recognitionLang,
+    hasNativeVoice,
+    nativeVoiceName,
     setRecognitionLang,
     startListening,
     stopListening,

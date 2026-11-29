@@ -27,6 +27,8 @@ interface SettingsTabProps {
   isMicMuted: boolean;
   isAssistantMuted: boolean;
   recognitionLang: SpeechLocale;
+  hasNativeVoice?: boolean;
+  nativeVoiceName?: string | null;
   onToggleVoiceGuide: () => void;
   onToggleMicMute: () => void;
   onToggleAssistantMute: () => void;
@@ -50,6 +52,8 @@ export function SettingsTab({
   isMicMuted,
   isAssistantMuted,
   recognitionLang,
+  hasNativeVoice = false,
+  nativeVoiceName = null,
   onToggleVoiceGuide,
   onToggleMicMute,
   onToggleAssistantMute,
@@ -545,6 +549,11 @@ export function SettingsTab({
                 </option>
               ))}
             </select>
+            <div style={{ fontSize: '13px', color: hasNativeVoice ? 'var(--emerald-dark)' : 'var(--gold)', fontWeight: 700, marginTop: '8px' }}>
+              {hasNativeVoice && nativeVoiceName
+                ? `Voice Playback: Native browser voice active (${nativeVoiceName})`
+                : 'Voice Playback: Phonetic Indian fallback active (Chrome on desktop has no native regional voice for this script; native script is shown and spoken phonetically)'}
+            </div>
           </div>
 
           <div

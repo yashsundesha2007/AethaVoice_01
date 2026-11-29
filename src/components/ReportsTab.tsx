@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { CATEGORIES, CATEGORY_META } from '../constants';
-import type { Category, Transaction } from '../types';
+import type { Category, SpeechLocale, Transaction } from '../types';
 import type { SpeechSegment } from '../hooks/useVoiceEngine';
 import { getMonthCategorySpend, getMonthTotalSpend } from '../utils/budgetAndQueries';
 import { formatINR, getLastNDaysLabels } from '../utils/dateUtils';
+import { getLocaleMessages } from '../utils/i18n';
 
 interface ReportsTabProps {
   transactions: Transaction[];
   budgets: Record<Category, number>;
+  locale?: SpeechLocale;
   isSpeaking: boolean;
   autoReadTrigger: number;
   onSpeakSequence: (
@@ -22,6 +24,7 @@ interface ReportsTabProps {
 export function ReportsTab({
   transactions,
   budgets,
+  locale = 'hi-IN',
   isSpeaking,
   autoReadTrigger,
   onSpeakSequence,
@@ -111,10 +114,14 @@ export function ReportsTab({
       return;
     }
 
+    const msgs = getLocaleMessages(locale);
     const segments: SpeechSegment[] = [
       {
         id: 'summary',
-        text: `Is mahine aapka kul kharch ${Math.round(monthTotal)} rupaye hua hai. Total budget mein ${Math.max(0, Math.round(remainingBudget))} rupaye bache hain.`,
+        text:
+          locale === 'hi-IN'
+            ? `Is mahine aapka kul kharch ${Math.round(monthTotal)} rupaye hua hai. Total budget mein ${Math.max(0, Math.round(remainingBudget))} rupaye bache hain.`
+            : `${msgs.monthPrefix} ${Math.round(monthTotal)} ${msgs.currencyWord}.`,
       },
     ];
 
@@ -122,7 +129,10 @@ export function ReportsTab({
       if (item.amount > 0) {
         segments.push({
           id: item.category,
-          text: `${item.category} par ${Math.round(item.amount)} rupaye kharch hue, jo kul kharch ka ${item.percentage} pratishat hai.`,
+          text:
+            locale === 'hi-IN'
+              ? `${item.category} par ${Math.round(item.amount)} rupaye kharch hue, jo kul kharch ka ${item.percentage} pratishat hai.`
+              : `${item.category}: ${Math.round(item.amount)} ${msgs.currencyWord} (${item.percentage}%).`,
         });
       }
     }
@@ -130,7 +140,10 @@ export function ReportsTab({
     if (topCategory) {
       segments.push({
         id: 'top',
-        text: `Sabse zyada kharch ${topCategory.category} category mein hua hai.`,
+        text:
+          locale === 'hi-IN'
+            ? `Sabse zyada kharch ${topCategory.category} category mein hua hai.`
+            : `${topCategory.category}: ${Math.round(topCategory.amount)} ${msgs.currencyWord}.`,
       });
     }
 
@@ -138,6 +151,7 @@ export function ReportsTab({
   }, [
     categoryBreakdown,
     isSpeaking,
+    locale,
     monthTotal,
     onSpeakSequence,
     onStopSpeaking,
