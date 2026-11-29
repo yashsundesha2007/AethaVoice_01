@@ -133,7 +133,7 @@ describe('parseVoiceInput', () => {
     const devanagariTts = convertHinglishToDevanagari(sampleHinglish);
     expect(devanagariTts).toContain('नमस्ते');
     expect(devanagariTts).toContain('खर्च');
-    expect(devanagariTts).not.toContain('kharch');
+    expect(devanagariTts).not.toMatch(/[A-Za-z]/);
 
     const englishFallbackTts = findEnglishSpeechMatch(sampleHinglish);
     expect(englishFallbackTts).toBe(

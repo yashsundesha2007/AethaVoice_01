@@ -286,17 +286,194 @@ const HINGLISH_WORD_TO_DEVANAGARI: Record<string, string> = {
   pin: 'पिन',
   otp: 'ओ टी पी',
   email: 'ईमेल',
+  food: 'फूड',
+  transport: 'ट्रांसपोर्ट',
+  medical: 'मेडिकल',
+  bills: 'बिल्स',
+  bill: 'बिल',
+  groceries: 'ग्रॉसरी',
+  others: 'अदर्स',
+  arthavoice: 'अर्थ वॉइस',
+  vidhi: 'विधी',
+  yash: 'यश',
+  english: 'इंग्लिश',
+  hindi: 'हिंदी',
+  hinglish: 'हिंग्लिश',
+  gujarati: 'गुजराती',
+  marathi: 'मराठी',
+  tamil: 'तमिल',
+  telugu: 'तेलुगु',
+  bengali: 'बंगाली',
+  kannada: 'कन्नड़',
+  malayalam: 'मलयालम',
+  punjabi: 'पंजाबी',
+  category: 'कैटेगरी',
+  categories: 'कैटेगरीज़',
+  dikh: 'दिख',
+  rahi: 'रही',
+  raha: 'रहा',
+  hoon: 'हूँ',
+  riksha: 'रिक्शा',
+  chai: 'चाय',
+  roti: 'रोटी',
+  rashan: 'राशन',
+  kiraya: 'किराया',
+  bijli: 'बिजली',
+  petrol: 'पेट्रोल',
+  doctor: 'डॉक्टर',
+  delete: 'डिलीट',
+  cancel: 'कैंसल',
+  entry: 'एंट्री',
+  entries: 'एंट्रीज़',
+  total: 'टोटल',
+  today: 'टुडे',
+  month: 'मंथ',
+  monthly: 'मंथली',
+  all: 'ऑल',
+  limit: 'लिमिट',
+  guide: 'गाइड',
+  login: 'लॉगिन',
+  logout: 'लॉगआउट',
+  registered: 'रजिस्टर्ड',
+  reset: 'रीसेट',
+  digit: 'डिजिट',
+  address: 'एड्रेस',
+  saath: 'साथ',
+  koi: 'कोई',
+  mila: 'मिला',
+  mili: 'मिली',
+  karna: 'करना',
+  karke: 'करके',
+  abhi: 'अभी',
+  tak: 'तक',
 };
 
+const LATIN_INDEPENDENT_VOWELS: Array<[string, string]> = [
+  ['aa', 'आ'],
+  ['ee', 'ई'],
+  ['ii', 'ई'],
+  ['oo', 'ऊ'],
+  ['uu', 'ऊ'],
+  ['ai', 'ऐ'],
+  ['au', 'औ'],
+  ['ou', 'औ'],
+  ['a', 'अ'],
+  ['i', 'इ'],
+  ['u', 'उ'],
+  ['e', 'ए'],
+  ['o', 'ओ'],
+];
+
+const LATIN_MATRA_VOWELS: Array<[string, string]> = [
+  ['aa', 'ा'],
+  ['ee', 'ी'],
+  ['ii', 'ी'],
+  ['oo', 'ू'],
+  ['uu', 'ू'],
+  ['ai', 'ै'],
+  ['au', 'ौ'],
+  ['ou', 'ौ'],
+  ['a', ''],
+  ['i', 'ि'],
+  ['u', 'ु'],
+  ['e', 'े'],
+  ['o', 'ो'],
+];
+
+const LATIN_CONSONANTS: Array<[string, string]> = [
+  ['chh', 'छ'],
+  ['ksh', 'क्ष'],
+  ['kh', 'ख'],
+  ['gh', 'घ'],
+  ['ch', 'च'],
+  ['jh', 'झ'],
+  ['th', 'थ'],
+  ['dh', 'ध'],
+  ['ph', 'फ'],
+  ['bh', 'भ'],
+  ['sh', 'श'],
+  ['ng', 'ंग'],
+  ['k', 'क'],
+  ['g', 'ग'],
+  ['j', 'ज'],
+  ['t', 'त'],
+  ['d', 'द'],
+  ['n', 'न'],
+  ['p', 'प'],
+  ['f', 'फ़'],
+  ['b', 'ब'],
+  ['m', 'म'],
+  ['y', 'य'],
+  ['r', 'र'],
+  ['l', 'ल'],
+  ['v', 'व'],
+  ['w', 'व'],
+  ['s', 'स'],
+  ['h', 'ह'],
+  ['c', 'क'],
+  ['q', 'क'],
+  ['z', 'ज़'],
+  ['x', 'क्स'],
+];
+
+function matchPrefix(str: string, pos: number, table: Array<[string, string]>): [string, number] | null {
+  for (const [pat, out] of table) {
+    if (str.startsWith(pat, pos)) {
+      return [out, pat.length];
+    }
+  }
+  return null;
+}
+
 /**
- * Converts Hinglish sentences into Devanagari script so Google/Microsoft Hindi TTS
- * (`hi-IN`) pronounces words fluently instead of spelling unknown Latin words letter-by-letter.
+ * Phonetically transliterates any remaining English/Romanized word (names, food items, etc.)
+ * into Devanagari so `hi-IN` TTS (`Google हिन्दी`) never sees unknown Latin tokens
+ * and never spells them out letter-by-letter.
+ */
+export function latinWordToDevanagari(rawWord: string): string {
+  const lower = rawWord.toLowerCase();
+  const dictHit = HINGLISH_WORD_TO_DEVANAGARI[lower];
+  if (dictHit) return dictHit;
+
+  let out = '';
+  let i = 0;
+  let prevWasConsonant = false;
+
+  while (i < lower.length) {
+    const vowelMatch = matchPrefix(lower, i, prevWasConsonant ? LATIN_MATRA_VOWELS : LATIN_INDEPENDENT_VOWELS);
+    if (vowelMatch) {
+      out += vowelMatch[0];
+      i += vowelMatch[1];
+      prevWasConsonant = false;
+      continue;
+    }
+
+    const consMatch = matchPrefix(lower, i, LATIN_CONSONANTS);
+    if (consMatch) {
+      if (prevWasConsonant && i < lower.length - consMatch[1]) {
+        // Insert virama for consonant clusters (e.g. sw -> स्व)
+        out += '्';
+      }
+      out += consMatch[0];
+      i += consMatch[1];
+      prevWasConsonant = true;
+      continue;
+    }
+
+    out += lower[i];
+    i += 1;
+    prevWasConsonant = false;
+  }
+
+  return out;
+}
+
+/**
+ * Converts ALL Latin/Hinglish words in a sentence into Devanagari script so Google/Microsoft
+ * Hindi TTS (`hi-IN`) never encounters unknown `[A-Za-z]` tokens and speaks fluently.
  */
 export function convertHinglishToDevanagari(text: string): string {
-  return text.replace(/[A-Za-z]+/g, (word) => {
-    const mapped = HINGLISH_WORD_TO_DEVANAGARI[word.toLowerCase()];
-    return mapped ?? word;
-  });
+  return text.replace(/[A-Za-z]+/g, (word) => latinWordToDevanagari(word));
 }
 
 const HINGLISH_PHRASE_OR_WORD_TO_EN: Array<[RegExp, string]> = [
