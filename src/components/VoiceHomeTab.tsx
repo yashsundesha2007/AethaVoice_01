@@ -29,6 +29,7 @@ import type {
   SpeechLocale,
 } from '../types';
 import { formatINR } from '../utils/dateUtils';
+import { getLocaleMessages } from '../utils/i18n';
 
 interface VoiceHomeTabProps {
   todayTotal: number;
@@ -91,6 +92,7 @@ export function VoiceHomeTab({
 }: VoiceHomeTabProps) {
   const [typedInput, setTypedInput] = useState('');
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const msgs = getLocaleMessages(recognitionLang);
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,7 +114,7 @@ export function VoiceHomeTab({
       >
         <div className="card" style={{ borderColor: 'var(--emerald)', background: 'var(--emerald-light)' }}>
           <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--emerald-dark)' }}>
-            Today&apos;s Spend (Aaj ka Kharch)
+            {msgs.todaySpendLabel}
           </div>
           <div className="currency-lg" data-testid="today-spend-total" style={{ color: 'var(--text-primary)', marginTop: '6px' }}>
             {formatINR(todayTotal)}
@@ -121,7 +123,7 @@ export function VoiceHomeTab({
 
         <div className="card">
           <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-secondary)' }}>
-            This Month (Is Mahine)
+            {msgs.monthSpendLabel}
           </div>
           <div className="currency-lg" style={{ color: 'var(--text-primary)', marginTop: '6px' }}>
             {formatINR(monthTotal)}
@@ -306,17 +308,17 @@ export function VoiceHomeTab({
             {isMicMuted
               ? 'Mic Muted (Tap "Unmute Mic" above to speak)'
               : isListening
-                ? 'Sun raha hoon... Boliye (Listening...)'
+                ? msgs.listeningLabel
                 : isSpeaking
-                  ? 'Bol raha hoon... (Speaking...)'
+                  ? msgs.speakingLabel
                   : pendingItems.length > 0
-                    ? 'Tap Mic & say "Haan" or "Nahi, sabzi 150 tha"'
-                    : 'Tap Mic & Speak (Bolne ke liye dabayein)'}
+                    ? msgs.confirmSuffix
+                    : msgs.tapMicLabel}
           </div>
           <div style={{ fontSize: '17px', color: 'var(--text-secondary)', marginTop: '4px' }}>
             {isListening
               ? `Noise filter active (${noiseLevel === 'loud' ? 'High street noise detected' : 'Clear audio'})`
-              : 'Example: "Arre aaj sabzi pe 120 aur auto ka 60 diya"'}
+              : msgs.sampleExample}
           </div>
         </div>
 
@@ -612,15 +614,15 @@ export function VoiceHomeTab({
           >
             <button type="button" className="btn btn-primary" style={{ minHeight: '58px', fontSize: '20px' }} onClick={onConfirmSave}>
               <Check size={24} aria-hidden="true" />
-              Haan, Save Karein
+              {msgs.saveButton}
             </button>
             <button type="button" className="btn btn-danger" style={{ minHeight: '58px', fontSize: '19px' }} onClick={onCancelPending}>
               <X size={24} aria-hidden="true" />
-              Nahi / Cancel
+              {msgs.cancelButton}
             </button>
           </div>
           <p style={{ margin: '10px 0 0', fontSize: '16px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-            Voice tip: Say <strong>&ldquo;Haan&rdquo;</strong> to save, or <strong>&ldquo;Nahi, sabzi 150 tha&rdquo;</strong> to fix an amount.
+            {msgs.confirmSuffix}
           </p>
         </section>
       )}
@@ -629,7 +631,7 @@ export function VoiceHomeTab({
       <section className="card" aria-label="Type or Try Voice Phrase">
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', fontWeight: 800 }}>
           <MessageSquareText size={22} color="#34D399" aria-hidden="true" />
-          <span>Speak via Text / Quick Voice Phrases (Quiet Room Mode)</span>
+          <span>{msgs.quietModeTitle}</span>
         </div>
 
         <form onSubmit={handleManualSubmit} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>

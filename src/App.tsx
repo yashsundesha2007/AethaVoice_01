@@ -44,6 +44,7 @@ import {
   updateUserProfile,
   verifyMobilePinCredentials,
 } from './utils/storage';
+import { getLocaleMessages } from './utils/i18n';
 import {
   buildOtpSentSpeech,
   getTabGuidePrompt,
@@ -208,11 +209,12 @@ export function App() {
       return;
     }
     setNoiseWarning(true);
-    const msg = 'Awaaz saaf nahi aayi. Kripya phir se bolein.';
+    const msg = getLocaleMessages(recognitionLangRef.current).lowClarity;
     setAssistantMessage(msg);
-    voiceSpeakRef.current('Maaf kijiye, awaaz saaf nahi aayi. Kripya phir se bolein.');
+    voiceSpeakRef.current(msg);
   }, []);
 
+  const recognitionLangRef = useRef<SpeechLocale>('hi-IN');
   const voiceSpeakRef = useRef<
     (text: string, opts?: { listenAfter?: boolean; listenLang?: SpeechLocale }) => void
   >(() => {});
@@ -239,17 +241,25 @@ export function App() {
     }));
     setPendingItems([]);
 
+    const locale = recognitionLangRef.current;
+    const msgs = getLocaleMessages(locale);
     const savedCategories = itemsToSave.map((i) => i.category);
-    const alerts = evaluateBudgetAlerts(nextTransactions, userDataRef.current.budgets, savedCategories);
+    const alerts = evaluateBudgetAlerts(
+      nextTransactions,
+      userDataRef.current.budgets,
+      savedCategories,
+      new Date(),
+      locale,
+    );
 
     if (alerts.length > 0) {
       const alertSpeech = alerts.map((a) => a.spokenMessage).join(' ');
-      const fullReply = `Save ho gaya. ${alertSpeech}`;
+      const fullReply = `${msgs.saved} ${alertSpeech}`;
       setAssistantMessage(fullReply);
       voiceSpeakRef.current(fullReply);
     } else {
-      setAssistantMessage('Save ho gaya.');
-      voiceSpeakRef.current('Save ho gaya.');
+      setAssistantMessage(msgs.saved);
+      voiceSpeakRef.current(msgs.saved);
     }
   }, []);
 
@@ -268,7 +278,9 @@ export function App() {
     setForgotConfirmPin('');
     setForgotEmail('');
     setForgotSuccessMsg(null);
-    const welcome = `Namaste ${loggedProfile.name}! ${getTabGuidePrompt('home').spokenGuide}`;
+    const locale = recognitionLangRef.current;
+    const msgs = getLocaleMessages(locale);
+    const welcome = `${msgs.greetingWord} ${loggedProfile.name}! ${getTabGuidePrompt('home', locale).spokenGuide}`;
     setAssistantMessage(welcome);
     if (speakWelcome && voiceGuideRef.current) {
       voiceSpeakRef.current(welcome);
@@ -908,15 +920,16 @@ export function App() {
       }
 
       if (parsed.kind === 'toggle_guide') {
+        const msgs = getLocaleMessages(recognitionLangRef.current);
         setVoiceGuideEnabled(parsed.enabled);
-        const msg = parsed.enabled ? 'Voice guide chalu ho gaya.' : 'Voice guide band kar diya.';
+        const msg = parsed.enabled ? msgs.guideOn : msgs.guideOff;
         setAssistantMessage(msg);
         voiceSpeakRef.current(msg);
         return;
       }
 
       if (parsed.kind === 'voice_help') {
-        const guide = getTabGuidePrompt(activeTabRef.current);
+        const guide = getTabGuidePrompt(activeTabRef.current, recognitionLangRef.current);
         setAssistantMessage(guide.spokenGuide);
         voiceSpeakRef.current(guide.spokenGuide, { listenAfter: true });
         return;
@@ -1012,7 +1025,7 @@ export function App() {
       if (parsed.kind === 'expenses') {
         setQueryAnswer(null);
         setPendingItems(parsed.items);
-        const confirmSpeech = buildConfirmationSpeech(parsed.items);
+        const confirmSpeech = buildConfirmationSpeech(parsed.items, recognitionLangRef.current);
         setAssistantMessage(confirmSpeech);
         voiceSpeakRef.current(confirmSpeech, { listenAfter: true });
         return;
@@ -1025,14 +1038,14 @@ export function App() {
 
       if (parsed.kind === 'confirm_cancel') {
         setPendingItems([]);
-        const msg = 'Theek hai, radd kar diya.';
+        const msg = getLocaleMessages(recognitionLangRef.current).cancelled;
         setAssistantMessage(msg);
         voiceSpeakRef.current(msg);
         return;
       }
 
       if (parsed.kind === 'confirm_repeat') {
-        const msg = 'Theek hai, kripya apne shabd dobara bolein.';
+        const msg = getLocaleMessages(recognitionLangRef.current).repeatWords;
         setAssistantMessage(msg);
         voiceSpeakRef.current(msg, { listenAfter: true });
         return;
@@ -1071,7 +1084,12 @@ export function App() {
       if (parsed.kind === 'cashflow_history') {
         setPendingItems([]);
         setQueryAnswer(null);
-        const summary = computeTimeRangeCashflow(userDataRef.current.transactions, parsed.timeRange);
+        const summary = computeTimeRangeCashflow(
+          userDataRef.current.transactions,
+          parsed.timeRange,
+          new Date(),
+          recognitionLangRef.current,
+        );
         setHistoryTimeRange(parsed.timeRange);
         setHistoryCategoryFilter('All');
         setActiveTab('history');
@@ -1081,16 +1099,18 @@ export function App() {
       }
 
       if (parsed.kind === 'navigate') {
+        const locale = recognitionLangRef.current;
+        const msgs = getLocaleMessages(locale);
         setHighlightedBudgetCategory(null);
         setBudgetQueryAnswer(null);
         setActiveTab(parsed.tab);
         if (parsed.tab === 'reports' && parsed.readReport) {
-          setAssistantMessage('Report khol diya aur suna raha hoon.');
+          setAssistantMessage(msgs.reportOpened);
           setAutoReadTrigger((n) => n + 1);
         } else {
           const msg = voiceGuideRef.current
-            ? getTabGuidePrompt(parsed.tab).spokenGuide
-            : `${parsed.tab} khol diya.`;
+            ? getTabGuidePrompt(parsed.tab, locale).spokenGuide
+            : `${msgs.navTabs[parsed.tab]} ${msgs.openedTabSuffix}`;
           setAssistantMessage(msg);
           voiceSpeakRef.current(msg);
         }
@@ -1104,6 +1124,8 @@ export function App() {
           userDataRef.current.transactions,
           userDataRef.current.budgets,
           parsed.category,
+          new Date(),
+          recognitionLangRef.current,
         );
         setQueryAnswer(ans);
         setAssistantMessage(ans.spokenText);
@@ -1141,7 +1163,7 @@ export function App() {
       }
 
       // Unrecognized gentle clarification
-      const prompt = 'Kya aap kharch likhna chahte hain ya hisab poochna chahte hain?';
+      const prompt = getLocaleMessages(recognitionLangRef.current).clarifyIntent;
       setAssistantMessage(prompt);
       voiceSpeakRef.current(prompt);
     },
@@ -1153,9 +1175,10 @@ export function App() {
     onLowClarity: handleLowClarity,
   });
   useEffect(() => {
+    recognitionLangRef.current = voice.recognitionLang;
     voiceSpeakRef.current = voice.speak;
     voiceStopSpeakRef.current = voice.stopSpeaking;
-  }, [voice.speak, voice.stopSpeaking]);
+  }, [voice.recognitionLang, voice.speak, voice.stopSpeaking]);
 
   // Automatically greet user when opening the tab
   const didGreetOnMountRef = useRef(false);
@@ -1167,7 +1190,9 @@ export function App() {
         setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askMobile);
         voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askMobile);
       } else if (voiceGuideRef.current) {
-        const greeting = `Namaste ${profileRef.current.name}! ${getTabGuidePrompt(activeTabRef.current).spokenGuide}`;
+        const loc = recognitionLangRef.current;
+        const msgs = getLocaleMessages(loc);
+        const greeting = `${msgs.greetingWord} ${profileRef.current.name}! ${getTabGuidePrompt(activeTabRef.current, loc).spokenGuide}`;
         setAssistantMessage(greeting);
         voiceSpeakRef.current(greeting);
       }
@@ -1329,21 +1354,31 @@ export function App() {
     );
   }
 
+  const handleSelectLanguage = (newLang: SpeechLocale) => {
+    voice.setRecognitionLang(newLang);
+    const msgs = getLocaleMessages(newLang);
+    setAssistantMessage(msgs.langSwitched);
+    if (voiceGuideRef.current) {
+      voice.speak(msgs.langSwitched);
+    }
+  };
+
   const handleSelectTab = (tab: TabId) => {
     setActiveTab(tab);
     if (voiceGuideEnabled) {
-      const guide = getTabGuidePrompt(tab);
+      const guide = getTabGuidePrompt(tab, voice.recognitionLang);
       setAssistantMessage(guide.spokenGuide);
       voice.speak(guide.spokenGuide);
     }
   };
 
+  const navLabels = getLocaleMessages(voice.recognitionLang).navTabs;
   const tabs: { id: TabId; label: string; icon: typeof Mic }[] = [
-    { id: 'home', label: 'Voice Home', icon: Mic },
-    { id: 'history', label: 'History', icon: History },
-    { id: 'budgets', label: 'Budgets', icon: Wallet },
-    { id: 'reports', label: 'Reports', icon: BarChart3 },
-    { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'home', label: navLabels.home, icon: Mic },
+    { id: 'history', label: navLabels.history, icon: History },
+    { id: 'budgets', label: navLabels.budgets, icon: Wallet },
+    { id: 'reports', label: navLabels.reports, icon: BarChart3 },
+    { id: 'settings', label: navLabels.settings, icon: Settings },
   ];
 
   return (
@@ -1476,11 +1511,13 @@ export function App() {
       {/* Persistent Global Voice Guide Bar across all 4 tabs */}
       <VoiceGuideBar
         activeTab={activeTab}
+        locale={voice.recognitionLang}
         voiceGuideEnabled={voiceGuideEnabled}
         onToggleVoiceGuide={() => {
           const next = !voiceGuideEnabled;
           setVoiceGuideEnabled(next);
-          voice.speak(next ? 'Voice guide chalu ho gaya.' : 'Voice guide band kar diya.');
+          const msgs = getLocaleMessages(voice.recognitionLang);
+          voice.speak(next ? msgs.guideOn : msgs.guideOff);
         }}
         isListening={voice.isListening}
         isSpeaking={voice.isSpeaking}
@@ -1495,7 +1532,7 @@ export function App() {
         onToggleAssistantMute={voice.toggleAssistantMute}
         onStopSpeaking={voice.stopSpeaking}
         onSpeakGuide={() => {
-          const guide = getTabGuidePrompt(activeTab);
+          const guide = getTabGuidePrompt(activeTab, voice.recognitionLang);
           setAssistantMessage(guide.spokenGuide);
           voice.speak(guide.spokenGuide, { listenAfter: true });
         }}
@@ -1532,7 +1569,7 @@ export function App() {
             micError={voice.micError}
             waveformBars={voice.waveformBars}
             recognitionLang={voice.recognitionLang}
-            onChangeRecognitionLang={voice.setRecognitionLang}
+            onChangeRecognitionLang={handleSelectLanguage}
             pendingItems={pendingItems}
             queryAnswer={queryAnswer}
             onMicToggle={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
@@ -1549,8 +1586,9 @@ export function App() {
             onConfirmSave={() => commitPendingExpenses(pendingItems, lastTranscript)}
             onCancelPending={() => {
               setPendingItems([]);
-              setAssistantMessage('Theek hai, radd kar diya.');
-              voice.speak('Theek hai, radd kar diya.');
+              const cancelledMsg = getLocaleMessages(voice.recognitionLang).cancelled;
+              setAssistantMessage(cancelledMsg);
+              voice.speak(cancelledMsg);
             }}
             onSpeakText={(txt) => voice.speak(txt)}
           />
@@ -1633,11 +1671,12 @@ export function App() {
             onToggleVoiceGuide={() => {
               const next = !voiceGuideEnabled;
               setVoiceGuideEnabled(next);
-              voice.speak(next ? 'Voice guide chalu ho gaya.' : 'Voice guide band kar diya.');
+              const msgs = getLocaleMessages(voice.recognitionLang);
+              voice.speak(next ? msgs.guideOn : msgs.guideOff);
             }}
             onToggleMicMute={voice.toggleMicMute}
             onToggleAssistantMute={voice.toggleAssistantMute}
-            onChangeRecognitionLang={voice.setRecognitionLang}
+            onChangeRecognitionLang={handleSelectLanguage}
             onUpdateProfile={(updates) => {
               const res = updateUserProfile(profile.mobile, updates);
               if (res.ok) {

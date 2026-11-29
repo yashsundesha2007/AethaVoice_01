@@ -1,41 +1,11 @@
-import type { TabId } from '../types';
+import type { SpeechLocale, TabId } from '../types';
+import { getLocaleMessages } from './i18n';
 
-export function getTabGuidePrompt(tab: TabId): { shortHint: string; spokenGuide: string } {
-  switch (tab) {
-    case 'home':
-      return {
-        shortHint:
-          'Say an expense ("Sabzi 120 aur auto 60"), ask cashflow ("Last week cashflow"), or say "Madad".',
-        spokenGuide:
-          'Aap Voice Home par hain. Kharch likhne ke liye bolein jaise, Sabzi pe 120 diya. Ya hisab poochne ke liye bolein, Last week cashflow dikhao.',
-      };
-    case 'history':
-      return {
-        shortHint:
-          'Say "Last 10 days cashflow", "Sirf Food dikhao", "Sab dikhao", or "Aakhri kharch delete karo".',
-        spokenGuide:
-          'History khul gayi hai. Aap Last week cashflow, Last 10 days cashflow, Sirf Food dikhao, ya Aakhri kharch delete karo bol sakte hain.',
-      };
-    case 'budgets':
-      return {
-        shortHint:
-          'Say "Food budget 5000 karo", "Doodh log karo", "Rent log karo", or "Home kholo".',
-        spokenGuide:
-          'Budgets aur Recurring khul gaye hain. Aap Food budget 5000 karo, ya Doodh log karo bol sakte hain.',
-      };
-    case 'reports':
-      return {
-        shortHint: 'Say "Report suna do" to hear the breakdown, "Roko" to stop, or "Home kholo".',
-        spokenGuide:
-          'Reports khul gayi hai. Poori report sunne ke liye Report suna do bolein, ya Home kholo bolein.',
-      };
-    case 'settings':
-      return {
-        shortHint: 'Edit your name, email, mobile number, change 4-digit PIN, or adjust voice settings.',
-        spokenGuide:
-          'Settings khul gayi hai. Yahan aap apna naam, email, mobile number aur 4-digit PIN badal sakte hain.',
-      };
-  }
+export function getTabGuidePrompt(
+  tab: TabId,
+  locale: SpeechLocale = 'hi-IN',
+): { shortHint: string; spokenGuide: string } {
+  return getLocaleMessages(locale).tabGuides[tab];
 }
 
 export const LOGIN_GUIDE_PROMPTS = {

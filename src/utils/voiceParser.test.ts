@@ -12,11 +12,13 @@ import {
   updateUserProfile,
 } from './storage';
 import {
+  buildConfirmationSpeech,
   normalizeNumberWords,
   normalizeSpokenEmail,
   parseLoginVoiceCommand,
   parseVoiceInput,
 } from './voiceParser';
+import { getTabGuidePrompt } from './voiceGuidePrompts';
 import type { Transaction } from '../types';
 import { DEFAULT_BUDGETS } from '../constants';
 
@@ -104,6 +106,20 @@ describe('parseVoiceInput', () => {
 
     const repeatEn = parseVoiceInput('No', { awaitingConfirmation: true });
     expect(repeatEn.kind).toBe('confirm_repeat');
+
+    const gujaratiYes = parseVoiceInput('હા', { awaitingConfirmation: true });
+    expect(gujaratiYes.kind).toBe('confirm_yes');
+
+    const gujaratiNo = parseVoiceInput('ના', { awaitingConfirmation: true });
+    expect(gujaratiNo.kind).toBe('confirm_repeat');
+
+    const gujConfirm = buildConfirmationSpeech(
+      [{ tempId: '1', item: 'Shaak', amount: 120, category: 'Food', date: '2026-11-25' }],
+      'gu-IN',
+    );
+    expect(gujConfirm).toContain('રૂપિયા');
+    expect(getTabGuidePrompt('home', 'gu-IN').spokenGuide).toContain('વોઇસ હોમ');
+    expect(getTabGuidePrompt('settings', 'en-IN').spokenGuide).toContain('Settings is open');
   });
 
   it('parses navigation and report narration commands', () => {

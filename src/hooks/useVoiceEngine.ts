@@ -330,15 +330,20 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     if (!voices.length) return null;
     const preferredCode = recognitionLang.toLowerCase();
     const preferredPrefix = preferredCode.split('-')[0];
-    return (
+    const matched =
       voices.find((v) => v.lang.toLowerCase() === preferredCode) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith(preferredPrefix)) ||
-      voices.find((v) => v.lang.toLowerCase() === 'hi-in') ||
-      voices.find((v) => v.lang.toLowerCase() === 'en-in') ||
-      voices.find((v) => v.lang.toLowerCase().startsWith('hi')) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith('en')) ||
-      voices[0]
-    );
+      voices.find((v) => v.lang.toLowerCase().startsWith(preferredPrefix));
+    if (matched) return matched;
+    if (recognitionLang === 'hi-IN' || recognitionLang === 'en-IN') {
+      return (
+        voices.find((v) => v.lang.toLowerCase() === 'hi-in') ||
+        voices.find((v) => v.lang.toLowerCase() === 'en-in') ||
+        voices.find((v) => v.lang.toLowerCase().startsWith('hi')) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith('en')) ||
+        voices[0]
+      );
+    }
+    return null;
   }, [recognitionLang, ttsSupported]);
 
   const speak = useCallback(
@@ -379,7 +384,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
         utterance.voice = voice;
         utterance.lang = voice.lang;
       } else {
-        utterance.lang = 'hi-IN';
+        utterance.lang = recognitionLang;
       }
       utterance.rate = 0.95;
       utterance.pitch = 1.0;
@@ -426,7 +431,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
         }
       }, estimatedMs);
     },
-    [pickIndianVoice, speechSupported, startListening, stopAudioMonitor, ttsSupported],
+    [pickIndianVoice, recognitionLang, speechSupported, startListening, stopAudioMonitor, ttsSupported],
   );
 
   const speakSequence = useCallback(

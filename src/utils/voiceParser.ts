@@ -4,9 +4,11 @@ import type {
   HistoryTimeRange,
   ParsedVoiceResult,
   PendingExpense,
+  SpeechLocale,
   TabId,
 } from '../types';
 import { getDateOffsetISO, getTodayISO } from './dateUtils';
+import { getLocaleMessages } from './i18n';
 
 // Unicode zero code points for Indian scripts (each has contiguous 0..9 digits)
 const INDIAN_DIGIT_BASES = [
@@ -909,24 +911,24 @@ export function parseVoiceInput(
   // Check confirmation loop intents first when awaiting confirmation
   if (options?.awaitingConfirmation) {
     if (
-      /^(haan|ha|han|haanji|hanji|yes|yeah|yep|save|save karo|save kar do|kar do|theek hai|thik hai|sahi hai|ok|okay|pakka|ji|ji haan|confirm)$/.test(
+      /^(haan|ha|han|haanji|hanji|ho|hoy|yes|yeah|yep|save|save karo|save kar do|kar do|theek hai|thik hai|sahi hai|ok|okay|pakka|ji|ji haan|confirm|हो|होय|ஆம்|అవును|হ্যাঁ|ಹೌದು|അതെ|ਹਾਂ)$/.test(
         lower,
       ) ||
-      (/\b(haan|yes|save|sahi hai|theek hai|confirm)\b/.test(lower) && !/\b(nahi|no|cancel)\b/.test(lower) && !/\d/.test(lower))
+      (/\b(haan|yes|save|sahi hai|theek hai|confirm|hoy)\b/.test(lower) && !/\b(nahi|no|cancel|nako)\b/.test(lower) && !/\d/.test(lower))
     ) {
       return { kind: 'confirm_yes', language };
     }
 
-    if (/\b(cancel|radd|mat karo|hatao|chhodo|chodo|abort|dismiss)\b/.test(lower)) {
+    if (/\b(cancel|radd|mat karo|hatao|chhodo|chodo|abort|dismiss)\b/.test(lower) || /रद्द|રદ|ரத்து|రద్దు|বাতিল/.test(trimmed)) {
       return { kind: 'confirm_cancel', language };
     }
 
     // Bare "No" / "Nahi" / "Wrong" without a corrected amount -> ask user to repeat their words
     if (
-      /^(no|noo+|nahi|nahin|na|galat|galat hai|wrong|not right|sahi nahi|sahi nahi hai|nope)$/.test(
+      /^(no|noo+|nahi|nahin|na|nako|galat|galat hai|wrong|not right|sahi nahi|sahi nahi hai|nope|ना|नको|இல்லை|కాదు|না|ಇಲ್ಲ|അല്ല|ਨਹੀਂ)$/.test(
         lower,
       ) ||
-      (/\b(no|nahi|nahin|galat|wrong)\b/.test(lower) && !/\d/.test(lower))
+      (/\b(no|nahi|nahin|nako|galat|wrong)\b/.test(lower) && !/\d/.test(lower))
     ) {
       return { kind: 'confirm_repeat', language };
     }
@@ -1131,9 +1133,13 @@ export function parseVoiceInput(
   return { kind: 'unrecognized', language };
 }
 
-export function buildConfirmationSpeech(items: PendingExpense[]): string {
-  const parts = items.map((it) => `${it.item}, ${Math.round(it.amount)} rupaye.`);
-  return `${parts.join(' ')} Sahi hai? Haan ya Nahi bolein.`;
+export function buildConfirmationSpeech(
+  items: PendingExpense[],
+  locale: SpeechLocale = 'hi-IN',
+): string {
+  const msgs = getLocaleMessages(locale);
+  const parts = items.map((it) => `${it.item}, ${Math.round(it.amount)} ${msgs.currencyWord}.`);
+  return `${parts.join(' ')} ${msgs.confirmSuffix}`;
 }
 
 export type LoginVoiceStep = 'mobile' | 'pin' | 'name' | 'email' | 'otp' | 'new_pin';

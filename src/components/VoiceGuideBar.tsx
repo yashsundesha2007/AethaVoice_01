@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { HelpCircle, Mic, MicOff, Send, Trash2, Volume2, VolumeX } from 'lucide-react';
-import type { TabId, Transaction } from '../types';
+import type { SpeechLocale, TabId, Transaction } from '../types';
 import { formatINR } from '../utils/dateUtils';
+import { getLocaleMessages } from '../utils/i18n';
 import { getTabGuidePrompt } from '../utils/voiceGuidePrompts';
 
 interface VoiceGuideBarProps {
   activeTab: TabId;
+  locale: SpeechLocale;
   voiceGuideEnabled: boolean;
   onToggleVoiceGuide: () => void;
   isListening: boolean;
@@ -28,6 +30,7 @@ interface VoiceGuideBarProps {
 
 export function VoiceGuideBar({
   activeTab,
+  locale,
   voiceGuideEnabled,
   onToggleVoiceGuide,
   isListening,
@@ -48,7 +51,8 @@ export function VoiceGuideBar({
   onCancelDelete,
 }: VoiceGuideBarProps) {
   const [quickCmd, setQuickCmd] = useState('');
-  const guide = getTabGuidePrompt(activeTab);
+  const msgs = getLocaleMessages(locale);
+  const guide = getTabGuidePrompt(activeTab, locale);
   const showFullControls = activeTab !== 'home';
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -139,7 +143,7 @@ export function VoiceGuideBar({
                   ? 'Assistant Muted (Silent Mode)'
                   : isMicMuted
                     ? 'Mic Muted'
-                    : `Voice Guide ${voiceGuideEnabled ? 'ON (Chalu)' : 'OFF (Band)'}${isListening ? ' • Sun raha hoon...' : ''}`}
+                    : `Voice Guide ${voiceGuideEnabled ? msgs.voiceGuideOn : msgs.voiceGuideOff}${isListening ? ` • ${msgs.listeningLabel}` : ''}`}
               </div>
               <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)' }}>
                 {isAssistantMuted
