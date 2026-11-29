@@ -52,6 +52,7 @@ interface VoiceHomeTabProps {
   pendingItems: PendingExpense[];
   queryAnswer: QueryAnswer | null;
   onMicToggle: () => void;
+  onToggleMicMute: () => void;
   onStopSpeaking: () => void;
   onSubmitTextCommand: (text: string) => void;
   onUpdatePendingItem: (tempId: string, patch: Partial<PendingExpense>) => void;
@@ -82,6 +83,7 @@ export function VoiceHomeTab({
   pendingItems,
   queryAnswer,
   onMicToggle,
+  onToggleMicMute,
   onStopSpeaking,
   onSubmitTextCommand,
   onUpdatePendingItem,
@@ -256,6 +258,7 @@ export function VoiceHomeTab({
 
         <button
           type="button"
+          data-mic-control="true"
           className={`mic-hero-btn ${isListening ? 'listening' : ''}`}
           style={
             isMicMuted
@@ -265,9 +268,8 @@ export function VoiceHomeTab({
                 }
               : undefined
           }
-          onClick={onMicToggle}
-          disabled={isMicMuted}
-          aria-label={isMicMuted ? 'Microphone is muted' : isListening ? 'Stop listening' : 'Tap to speak expense'}
+          onClick={isMicMuted ? onToggleMicMute : onMicToggle}
+          aria-label={isMicMuted ? 'Microphone is muted, tap to unmute' : isListening ? 'Stop listening' : 'Tap to speak expense'}
           aria-pressed={isListening}
         >
           {isMicMuted || isListening ? <MicOff size={48} aria-hidden="true" /> : <Mic size={48} aria-hidden="true" />}

@@ -116,6 +116,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   }, []);
 
   const setRecognitionLang = useCallback((lang: SpeechLocale) => {
+    lastLangOverrideRef.current = undefined;
     setRecognitionLangState(lang);
     try {
       localStorage.setItem(LANG_STORAGE_KEY, lang);
@@ -137,6 +138,8 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   const isAssistantMutedRef = useRef(false);
   const pendingAutoplaySpeechRef = useRef<string | null>(null);
   const lastLangOverrideRef = useRef<SpeechLocale | undefined>(undefined);
+  const startDelayTimerRef = useRef<number | null>(null);
+  const listenLaunchSeqRef = useRef(0);
 
   const onFinalRef = useRef(onFinalTranscript);
   const onLowClarityRef = useRef(onLowClarity);
@@ -168,13 +171,19 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
 
   const stopListening = useCallback(() => {
     manualStopRef.current = true;
+    listenLaunchSeqRef.current += 1;
+    if (startDelayTimerRef.current !== null) {
+      window.clearTimeout(startDelayTimerRef.current);
+      startDelayTimerRef.current = null;
+    }
     if (recognitionRef.current) {
+      const prev = recognitionRef.current;
+      recognitionRef.current = null;
       try {
-        recognitionRef.current.stop();
+        prev.stop();
       } catch {
         // ignore if already stopped
       }
-      recognitionRef.current = null;
     }
     stopAudioMonitor();
     setIsListening(false);
@@ -271,8 +280,8 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       return;
     }
     lastLangOverrideRef.current = langOverride;
+    pendingAutoplaySpeechRef.current = null;
     setMicError(null);
-    stopSpeaking();
 
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
@@ -282,9 +291,22 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       return;
     }
 
+    if (startDelayTimerRef.current !== null) {
+      window.clearTimeout(startDelayTimerRef.current);
+      startDelayTimerRef.current = null;
+    }
+
+    const wasSpeaking = Boolean(
+      ttsSupported && (window.speechSynthesis.speaking || window.speechSynthesis.pending),
+    );
+    stopSpeaking();
+
+    const hadPrevRecognition = Boolean(recognitionRef.current);
     if (recognitionRef.current) {
+      const prev = recognitionRef.current;
+      recognitionRef.current = null;
       try {
-        recognitionRef.current.abort();
+        prev.abort();
       } catch {
         // ignore
       }
@@ -295,96 +317,161 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     latestTranscriptRef.current = '';
     setInterimTranscript('');
 
-    const recognition = new Ctor();
-    recognition.lang = langOverride ?? recognitionLang;
-    recognition.continuous = false;
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
+    const launchSeq = ++listenLaunchSeqRef.current;
+    const primaryLang = langOverride ?? recognitionLang;
+    const mobile = isMobileBrowser();
 
-    recognition.onresult = (event) => {
-      let fullCombined = '';
-      let hasFinal = false;
-      for (let i = 0; i < event.results.length; i++) {
-        const res = event.results[i];
-        const text = res[0]?.transcript ?? '';
-        fullCombined += `${text} `;
-        if (i >= event.resultIndex && res.isFinal) {
-          hasFinal = true;
-        }
-      }
-
-      const trimmed = fullCombined.trim();
-      if (trimmed) {
-        latestTranscriptRef.current = trimmed;
-        setInterimTranscript(trimmed);
-      }
-
-      if (hasFinal && trimmed) {
-        gotFinalRef.current = true;
-        const samples = rmsSamplesRef.current;
-        const avgRms = samples.length > 0 ? samples.reduce((a, b) => a + b, 0) / samples.length : 0.05;
-        stopAudioMonitor();
-        setIsListening(false);
-        onFinalRef.current(trimmed, avgRms);
-      }
-    };
-
-    recognition.onerror = (event) => {
-      const pending = latestTranscriptRef.current.trim();
-      if (!gotFinalRef.current && pending) {
-        gotFinalRef.current = true;
-        stopAudioMonitor();
-        setIsListening(false);
-        onFinalRef.current(pending, 0.05);
+    const beginRecognition = (
+      activeLang: SpeechLocale,
+      allowLangFallback: boolean,
+      allowAudioRetry: boolean,
+    ) => {
+      if (isMicMutedRef.current || listenLaunchSeqRef.current !== launchSeq) {
         return;
       }
 
-      gotFinalRef.current = true; // prevent onend from double-firing onLowClarity
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-        setMicError(
-          'Microphone permission denied. Enable Microphone in phone browser site settings, or open in Chrome/Safari.',
-        );
-      } else if (event.error === 'network') {
-        setMicError('Phone voice recognition needs active internet connection. Check your network and try again.');
-      } else if (event.error === 'language-not-supported') {
-        setMicError('Selected voice language is not supported on this phone mic. Switch Mic Language to Hindi or English.');
-      } else if (event.error === 'no-speech' || event.error === 'audio-capture') {
-        onLowClarityRef.current?.();
-      } else if (event.error !== 'aborted') {
-        setMicError(`Voice capture paused (${event.error}). Tap Mic to try again or type below.`);
-      }
-      stopAudioMonitor();
-      setIsListening(false);
-    };
+      const recognition = new Ctor();
+      recognition.lang = activeLang;
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
 
-    recognition.onend = () => {
-      stopAudioMonitor();
-      setIsListening(false);
-      if (!gotFinalRef.current && !manualStopRef.current && !isMicMutedRef.current) {
-        const pending = latestTranscriptRef.current.trim();
-        if (pending) {
-          // Android Chrome often ends SpeechRecognition before flipping isFinal=true; commit captured text cleanly.
+      recognition.onresult = (event) => {
+        if (recognitionRef.current !== recognition) return;
+        let fullCombined = '';
+        let hasFinal = false;
+        for (let i = 0; i < event.results.length; i++) {
+          const res = event.results[i];
+          const text = res[0]?.transcript ?? '';
+          fullCombined += `${text} `;
+          if (i >= event.resultIndex && res.isFinal) {
+            hasFinal = true;
+          }
+        }
+
+        const trimmed = fullCombined.trim();
+        if (trimmed) {
+          latestTranscriptRef.current = trimmed;
+          setInterimTranscript(trimmed);
+        }
+
+        if (hasFinal && trimmed) {
           gotFinalRef.current = true;
+          recognitionRef.current = null;
+          const samples = rmsSamplesRef.current;
+          const avgRms = samples.length > 0 ? samples.reduce((a, b) => a + b, 0) / samples.length : 0.05;
+          stopAudioMonitor();
+          setIsListening(false);
+          onFinalRef.current(trimmed, avgRms);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        if (recognitionRef.current !== recognition) return;
+        const pending = latestTranscriptRef.current.trim();
+        if (!gotFinalRef.current && pending) {
+          gotFinalRef.current = true;
+          recognitionRef.current = null;
+          stopAudioMonitor();
+          setIsListening(false);
           onFinalRef.current(pending, 0.05);
           return;
         }
-        onLowClarityRef.current?.();
+
+        // On mobile phones, regional locales (e.g. gu-IN/mr-IN/ta-IN) may lack offline speech packs;
+        // automatically retry once with hi-IN or en-IN instead of failing silently on dashboard tabs.
+        if (
+          allowLangFallback &&
+          (event.error === 'language-not-supported' ||
+            (mobile && event.error === 'service-not-allowed' && activeLang !== 'hi-IN'))
+        ) {
+          const fallbackLang: SpeechLocale = activeLang === 'hi-IN' ? 'en-IN' : 'hi-IN';
+          recognitionRef.current = null;
+          startDelayTimerRef.current = window.setTimeout(() => {
+            startDelayTimerRef.current = null;
+            beginRecognition(fallbackLang, false, allowAudioRetry);
+          }, 120);
+          return;
+        }
+
+        // Android AudioManager often needs a brief release window right after TTS stops before opening mic.
+        if (
+          allowAudioRetry &&
+          mobile &&
+          !manualStopRef.current &&
+          (event.error === 'audio-capture' || event.error === 'aborted')
+        ) {
+          recognitionRef.current = null;
+          startDelayTimerRef.current = window.setTimeout(() => {
+            startDelayTimerRef.current = null;
+            beginRecognition(activeLang, allowLangFallback, false);
+          }, 220);
+          return;
+        }
+
+        gotFinalRef.current = true; // prevent onend from double-firing onLowClarity
+        recognitionRef.current = null;
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          setMicError(
+            'Microphone permission denied. Enable Microphone in phone browser site settings, or open in Chrome/Safari.',
+          );
+        } else if (event.error === 'network') {
+          setMicError('Phone voice recognition needs active internet connection. Check your network and try again.');
+        } else if (event.error === 'language-not-supported') {
+          setMicError('Selected voice language is not supported on this phone mic. Switch Mic Language to Hindi or English.');
+        } else if (event.error === 'no-speech' || event.error === 'audio-capture') {
+          onLowClarityRef.current?.();
+        } else if (event.error !== 'aborted') {
+          setMicError(`Voice capture paused (${event.error}). Tap Mic to try again or type below.`);
+        }
+        stopAudioMonitor();
+        setIsListening(false);
+      };
+
+      recognition.onend = () => {
+        if (recognitionRef.current !== recognition) return;
+        recognitionRef.current = null;
+        stopAudioMonitor();
+        setIsListening(false);
+        if (!gotFinalRef.current && !manualStopRef.current && !isMicMutedRef.current) {
+          const pending = latestTranscriptRef.current.trim();
+          if (pending) {
+            // Android Chrome often ends SpeechRecognition before flipping isFinal=true; commit captured text cleanly.
+            gotFinalRef.current = true;
+            onFinalRef.current(pending, 0.05);
+            return;
+          }
+          onLowClarityRef.current?.();
+        }
+      };
+
+      recognitionRef.current = recognition;
+      setIsListening(true);
+
+      try {
+        // Start recognition before optional audio monitoring so mobile mic hardware is never double-locked.
+        recognition.start();
+        void startAudioMonitor();
+      } catch {
+        recognitionRef.current = null;
+        stopAudioMonitor();
+        setIsListening(false);
+        setMicError('Could not start microphone. Allow mic access or tap Mic again.');
       }
     };
 
-    recognitionRef.current = recognition;
-    setIsListening(true);
-
-    try {
-      // Start recognition synchronously inside the tap gesture before optional audio monitoring
-      recognition.start();
-      void startAudioMonitor();
-    } catch {
-      stopAudioMonitor();
-      setIsListening(false);
-      setMicError('Could not start microphone. Allow mic access or tap Mic again.');
+    // When TTS was just speaking or an earlier recognizer was aborted on mobile, give Android AudioManager ~160ms to release focus.
+    if (mobile && (wasSpeaking || hadPrevRecognition)) {
+      setIsListening(true);
+      startDelayTimerRef.current = window.setTimeout(() => {
+        startDelayTimerRef.current = null;
+        beginRecognition(primaryLang, true, true);
+      }, 160);
+      return;
     }
-  }, [recognitionLang, startAudioMonitor, stopAudioMonitor, stopSpeaking]);
+
+    beginRecognition(primaryLang, true, true);
+  }, [recognitionLang, startAudioMonitor, stopAudioMonitor, stopSpeaking, ttsSupported]);
 
   const getMatchedNativeVoice = useCallback(
     (voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null => {
@@ -477,10 +564,17 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       }
 
       // Pause recognition while TTS speaks to avoid echo
+      listenLaunchSeqRef.current += 1;
+      if (startDelayTimerRef.current !== null) {
+        window.clearTimeout(startDelayTimerRef.current);
+        startDelayTimerRef.current = null;
+      }
       if (recognitionRef.current) {
+        const prev = recognitionRef.current;
+        recognitionRef.current = null;
         manualStopRef.current = true;
         try {
-          recognitionRef.current.abort();
+          prev.abort();
         } catch {
           // ignore
         }
@@ -656,7 +750,10 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       const pending = pendingAutoplaySpeechRef.current;
       if (!pending || isAssistantMutedRef.current) return;
       const target = ev.target as HTMLElement | null;
-      if (target?.closest('button[data-mute-assistant="true"]')) {
+      if (
+        target?.closest('button[data-mute-assistant="true"]') ||
+        target?.closest('[data-mic-control="true"]')
+      ) {
         pendingAutoplaySpeechRef.current = null;
         return;
       }

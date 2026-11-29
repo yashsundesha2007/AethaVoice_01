@@ -16,6 +16,7 @@ interface VoiceGuideBarProps {
   isAssistantMuted: boolean;
   interimTranscript: string;
   assistantMessage: string;
+  micError?: string | null;
   waveformBars: number[];
   pendingDeleteTx: Transaction | null;
   onMicToggle: () => void;
@@ -39,6 +40,7 @@ export function VoiceGuideBar({
   isAssistantMuted,
   interimTranscript,
   assistantMessage,
+  micError = null,
   waveformBars,
   pendingDeleteTx,
   onMicToggle,
@@ -217,6 +219,23 @@ export function VoiceGuideBar({
             )}
           </div>
         </div>
+
+        {micError && showFullControls && (
+          <div
+            role="alert"
+            style={{
+              padding: '8px 12px',
+              borderRadius: '8px',
+              background: 'var(--red-light)',
+              border: '1px solid var(--red)',
+              color: 'var(--red)',
+              fontSize: '14px',
+              fontWeight: 600,
+            }}
+          >
+            {micError}
+          </div>
+        )}
 
         {/* Compact waveform + voice command box when user is on History / Budgets / Reports */}
         {showFullControls && (

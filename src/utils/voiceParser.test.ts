@@ -641,4 +641,36 @@ describe('budgetAndQueries', () => {
       }
     }
   });
+
+  it('parses mobile comma-formatted currency and Android Hindi Devanagari expense transcripts', () => {
+    const shopping = parseVoiceInput('₹2,000 की शॉपिंग', { now: FIXED_NOW });
+    expect(shopping.kind).toBe('expenses');
+    if (shopping.kind === 'expenses') {
+      expect(shopping.items[0].amount).toBe(2000);
+      expect(shopping.language).toBe('Hindi');
+    }
+
+    const kirana = parseVoiceInput('₹1,500 का किराना खरीदा', { now: FIXED_NOW });
+    expect(kirana.kind).toBe('expenses');
+    if (kirana.kind === 'expenses') {
+      expect(kirana.items[0].amount).toBe(1500);
+      expect(kirana.items[0].category).toBe('Groceries');
+    }
+
+    const coffee = parseVoiceInput('कॉफी 80 रुपया पी', { now: FIXED_NOW });
+    expect(coffee.kind).toBe('expenses');
+    if (coffee.kind === 'expenses') {
+      expect(coffee.items[0].amount).toBe(80);
+      expect(coffee.items[0].item.toLowerCase()).toContain('coffee');
+    }
+
+    const petrol = parseVoiceInput('पेट्रोल 500 का भरवाया', { now: FIXED_NOW });
+    expect(petrol.kind).toBe('expenses');
+    if (petrol.kind === 'expenses') {
+      expect(petrol.items[0].amount).toBe(500);
+      expect(petrol.items[0].category).toBe('Transport');
+    }
+
+    expect(normalizeNumberWords('1,20,000')).toBe('120000');
+  });
 });

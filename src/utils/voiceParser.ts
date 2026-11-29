@@ -291,6 +291,62 @@ const DEVANAGARI_WORD_MAP: Record<string, string> = {
   'कॉम': 'com',
   'याहू': 'yahoo',
   'इन': 'in',
+  'रुपया': 'rupaye',
+  'रूपये': 'rupaye',
+  'रूपए': 'rupaye',
+  'रुपैया': 'rupaye',
+  'खरीदा': 'kharida',
+  'खरीदी': 'kharida',
+  'खरीदे': 'kharida',
+  'लिया': 'liya',
+  'ली': 'li',
+  'पी': 'pi',
+  'पिया': 'piya',
+  'भरवाया': 'bharwaya',
+  'भरवाई': 'bharwaya',
+  'भरा': 'bhara',
+  'भरे': 'bhara',
+  'किया': 'kiya',
+  'दिये': 'diye',
+  'हुई': 'hui',
+  'हुए': 'hue',
+  'लगी': 'lagi',
+  'लगे': 'lage',
+  'गया': 'gaya',
+  'गए': 'gaye',
+  'कॉफी': 'coffee',
+  'कॉफ़ी': 'coffee',
+  'नाश्ता': 'nashta',
+  'कपड़े': 'kapde',
+  'शॉपिंग': 'shopping',
+  'ट्रेन': 'train',
+  'टिकट': 'ticket',
+  'डीजल': 'diesel',
+  'मोबाइल': 'mobile',
+  'गैस': 'gas',
+  'स्कूल': 'school',
+  'फीस': 'fees',
+  'अस्पताल': 'hospital',
+  'फूड': 'food',
+  'ग्रोसरी': 'groceries',
+  'ग्रोसरीज': 'groceries',
+  'ट्रांसपोर्ट': 'transport',
+  'हेल्थ': 'health',
+  'बिल्स': 'bills',
+  'सेटिंग्स': 'settings',
+  'होम': 'home',
+  'को': 'ko',
+  'ने': 'ne',
+  'से': 'se',
+  'लिए': 'liye',
+  'मेरी': 'meri',
+  'ये': 'ye',
+  'यह': 'ye',
+  'सारे': 'sab',
+  'रखो': 'rakho',
+  'जोड़ो': 'jodo',
+  'डालो': 'daalo',
+  'बनाओ': 'banao',
 };
 
 const GUJARATI_WORD_MAP: Record<string, string> = {
@@ -547,6 +603,25 @@ const STOP_ITEM_WORDS = new Set([
   'cost',
   'of',
   'only',
+  'kharida',
+  'kharidi',
+  'kharide',
+  'liya',
+  'li',
+  'pi',
+  'piya',
+  'bharwaya',
+  'bhara',
+  'kiya',
+  'se',
+  'liye',
+  'gaya',
+  'gaye',
+  'jodo',
+  'daalo',
+  'banao',
+  'mera',
+  'meri',
 ]);
 
 export function detectLanguage(rawText: string): DetectedLanguage {
@@ -593,7 +668,7 @@ export function detectLanguage(rawText: string): DetectedLanguage {
 
 function normalizeScriptAndDigits(input: string): string {
   let text = convertIndianDigitsToAscii(input);
-  text = text.replace(/₹/g, ' ');
+  text = text.replace(/₹/g, ' ').replace(/(\d),(?=\d)/g, '$1');
 
   // Replace known Devanagari / Gujarati tokens into unified phonetic words
   if (/[\u0900-\u097F\u0A80-\u0AFF]/.test(text)) {
@@ -616,6 +691,7 @@ function normalizeScriptAndDigits(input: string): string {
 export function normalizeNumberWords(text: string): string {
   const tokens = text
     .toLowerCase()
+    .replace(/(\d),(?=\d)/g, '$1')
     .replace(/([a-z])([0-9])/gi, '$1 $2')
     .replace(/([0-9])([a-z])/gi, '$1 $2')
     .replace(/[?!.,;:()]/g, ' ')

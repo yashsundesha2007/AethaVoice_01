@@ -1562,6 +1562,7 @@ export function App() {
         waveformBars={voice.waveformBars}
         pendingDeleteTx={pendingDeleteTx}
         onMicToggle={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
+        micError={voice.micError}
         onToggleMicMute={voice.toggleMicMute}
         onToggleAssistantMute={voice.toggleAssistantMute}
         onStopSpeaking={voice.stopSpeaking}
@@ -1607,6 +1608,7 @@ export function App() {
             pendingItems={pendingItems}
             queryAnswer={queryAnswer}
             onMicToggle={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
+            onToggleMicMute={voice.toggleMicMute}
             onStopSpeaking={voice.stopSpeaking}
             onSubmitTextCommand={(text) => handleVoiceCommand(text, 0.05)}
             onUpdatePendingItem={(tempId, patch) =>
