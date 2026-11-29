@@ -2,7 +2,14 @@ import { useMemo, useState } from 'react';
 import { Calendar, Check, Edit3, PlusCircle, RotateCcw, Search, Send, Trash2, Volume2, X } from 'lucide-react';
 import { CATEGORIES, getCategoryMeta } from '../constants';
 import type { CashflowSummary, Category, HistoryTimeRange, SpeechLocale, Transaction } from '../types';
-import { formatDisplayDate, formatINR, getTodayISO, isDateInHistoryRange } from '../utils/dateUtils';
+import {
+  formatDayName,
+  formatFullDayAndDate,
+  formatINR,
+  formatTime12h,
+  getTodayISO,
+  isDateInHistoryRange,
+} from '../utils/dateUtils';
 import { getLocaleMessages } from '../utils/i18n';
 
 interface HistoryTabProps {
@@ -101,6 +108,7 @@ export function HistoryTab({
       amount: Math.max(1, Math.round(editDraft.amount)),
       category: editDraft.category,
       date: editDraft.date,
+      day: formatDayName(editDraft.date),
     });
     setEditingId(null);
     setEditDraft(null);
@@ -462,7 +470,7 @@ export function HistoryTab({
                   gap: '8px',
                 }}
               >
-                <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 800 }}>{formatDisplayDate(dateISO)}</h3>
+                <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 800 }}>{formatFullDayAndDate(dateISO)}</h3>
                 <span style={{ fontSize: '20px', fontWeight: 800, color: 'var(--emerald-dark)' }}>
                   Day Total: {formatINR(dayTotal)}
                 </span>
@@ -576,6 +584,7 @@ export function HistoryTab({
                           </span>
                         </div>
                         <span style={{ fontSize: '15px', color: 'var(--text-secondary)' }}>
+                          {tx.day || formatDayName(tx.date)}, {tx.date} • {tx.time || formatTime12h(tx.createdAt)} •{' '}
                           {tx.source === 'voice' ? 'Logged by Voice' : tx.source === 'recurring' ? '1-Tap Recurring' : 'Manual Entry'}
                         </span>
                       </div>
@@ -616,7 +625,7 @@ export function HistoryTab({
           onClick={onResetSampleData}
         >
           <RotateCcw size={18} aria-hidden="true" />
-          Reset to Starter Data
+          Clear All Expenses &amp; Reset
         </button>
       </div>
     </div>

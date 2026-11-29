@@ -27,6 +27,7 @@ import {
 import { findEnglishSpeechMatch } from './i18n';
 import type { Transaction } from '../types';
 import { DEFAULT_BUDGETS, getAllBudgetCategories } from '../constants';
+import { formatDayName, formatFullDayAndDate, formatTime12h } from './dateUtils';
 
 const FIXED_NOW = new Date(2026, 10, 25, 11, 0, 0); // 2026-11-25
 
@@ -839,5 +840,18 @@ describe('budgetAndQueries', () => {
     delete (trimmedBudgets as Record<string, number>).Others;
     expect(getAllBudgetCategories(trimmedBudgets)).not.toContain('Others');
     expect(getAllBudgetCategories(trimmedBudgets)).toContain('Food');
+  });
+
+  it('starts new user accounts with zero expenses and formats day, date, and time cleanly', () => {
+    const freshUser = createInitialUserData();
+    expect(freshUser.transactions).toEqual([]);
+    expect(Object.values(freshUser.budgets).every((v) => v === 0)).toBe(true);
+
+    expect(formatDayName('2026-11-29')).toBe('Sunday');
+    expect(formatTime12h(new Date(2026, 10, 29, 23, 6))).toMatch(/11:06\s*pm/i);
+    const fullHeader = formatFullDayAndDate('2026-11-29', new Date(2026, 10, 29, 12, 0));
+    expect(fullHeader).toContain('Today');
+    expect(fullHeader).toContain('Sunday');
+    expect(fullHeader).toContain('2026');
   });
 });

@@ -100,7 +100,7 @@ function buildSeedTransactions(): Transaction[] {
   ];
 }
 
-export function createInitialUserData(includeStarterWeek = true): UserData {
+export function createInitialUserData(includeStarterWeek = false): UserData {
   return {
     transactions: includeStarterWeek ? buildSeedTransactions() : [],
     budgets: { ...INITIAL_ZERO_BUDGETS },
@@ -392,7 +392,7 @@ export function loginWithMobilePin(
 
   // Initialize user data if not present
   if (!localStorage.getItem(`${DATA_KEY_PREFIX}${newProfile.id}`)) {
-    saveUserData(newProfile.id, createInitialUserData(true));
+    saveUserData(newProfile.id, createInitialUserData(false));
   }
 
   return { ok: true, profile: newProfile, isNewUser: true };
@@ -402,7 +402,7 @@ export function loadUserData(userId: string): UserData {
   try {
     const raw = localStorage.getItem(`${DATA_KEY_PREFIX}${userId}`);
     if (!raw) {
-      const initial = createInitialUserData(true);
+      const initial = createInitialUserData(false);
       saveUserData(userId, initial);
       return initial;
     }
@@ -419,7 +419,7 @@ export function loadUserData(userId: string): UserData {
         : DEFAULT_RECURRING.map((r) => ({ ...r })),
     };
   } catch {
-    return createInitialUserData(true);
+    return createInitialUserData(false);
   }
 }
 

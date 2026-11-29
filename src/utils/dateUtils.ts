@@ -56,6 +56,38 @@ export function formatDisplayDate(dateISO: string, now: Date = new Date()): stri
   });
 }
 
+export function formatDayName(dateISO: string): string {
+  const [y, m, d] = dateISO.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  return new Date(y, m - 1, d).toLocaleDateString('en-IN', { weekday: 'long' });
+}
+
+export function formatTime12h(dateOrIso: string | Date = new Date()): string {
+  const dt = dateOrIso instanceof Date ? dateOrIso : new Date(dateOrIso);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toLocaleTimeString('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+export function formatFullDayAndDate(dateISO: string, now: Date = new Date()): string {
+  const [y, m, d] = dateISO.split('-').map(Number);
+  if (!y || !m || !d) return dateISO;
+  const full = new Date(y, m - 1, d).toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  const today = getTodayISO(now);
+  const yesterday = getDateOffsetISO(-1, now);
+  if (dateISO === today) return `Today (Aaj) • ${full}`;
+  if (dateISO === yesterday) return `Yesterday (Kal) • ${full}`;
+  return full;
+}
+
 export function formatINR(amount: number): string {
   const rounded = Math.round(amount);
   return `₹${rounded.toLocaleString('en-IN')}`;

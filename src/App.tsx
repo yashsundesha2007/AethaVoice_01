@@ -30,7 +30,7 @@ import {
   getMonthTotalSpend,
   getTodayTotalSpend,
 } from './utils/budgetAndQueries';
-import { getTodayISO } from './utils/dateUtils';
+import { formatDayName, formatTime12h, getTodayISO } from './utils/dateUtils';
 import { sendEmailOtp, verifyEmailOtp } from './utils/emailOtp';
 import {
   changeAccountPin,
@@ -60,7 +60,7 @@ import {
 export function App() {
   const [profile, setProfile] = useState<UserProfile | null>(() => getStoredSession());
   const [userData, setUserData] = useState<UserData>(() =>
-    profile ? loadUserData(profile.id) : createInitialUserData(true),
+    profile ? loadUserData(profile.id) : createInitialUserData(false),
   );
   const [activeTab, setActiveTab] = useState<TabId>('home');
 
@@ -215,19 +215,35 @@ export function App() {
   const voiceStopSpeakRef = useRef<() => void>(() => {});
   const voiceSetLangRef = useRef<(lang: SpeechLocale) => void>(() => {});
 
+  const createTransactionRecord = useCallback(
+    (fields: Omit<Transaction, 'createdAt' | 'day' | 'time'>): Transaction => {
+      const now = new Date();
+      const dateISO = fields.date || getTodayISO(now);
+      return {
+        ...fields,
+        date: dateISO,
+        createdAt: now.toISOString(),
+        day: formatDayName(dateISO),
+        time: formatTime12h(now),
+      };
+    },
+    [],
+  );
+
   const commitPendingExpenses = useCallback((itemsToSave: PendingExpense[], rawTranscript?: string) => {
     if (itemsToSave.length === 0) return;
 
-    const newTransactions: Transaction[] = itemsToSave.map((item) => ({
-      id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      item: item.item,
-      amount: Math.round(item.amount),
-      category: item.category,
-      date: item.date || getTodayISO(),
-      createdAt: new Date().toISOString(),
-      rawTranscript,
-      source: 'voice',
-    }));
+    const newTransactions: Transaction[] = itemsToSave.map((item) =>
+      createTransactionRecord({
+        id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        item: item.item,
+        amount: Math.round(item.amount),
+        category: item.category,
+        date: item.date || getTodayISO(),
+        rawTranscript,
+        source: 'voice',
+      }),
+    );
 
     const nextTransactions = [...newTransactions, ...userDataRef.current.transactions];
     setUserData((prev) => ({
@@ -256,7 +272,7 @@ export function App() {
       setAssistantMessage(msgs.saved);
       voiceSpeakRef.current(msgs.saved);
     }
-  }, []);
+  }, [createTransactionRecord]);
 
   const handleLoginSuccess = useCallback((loggedProfile: UserProfile, speakWelcome = true) => {
     setProfile(loggedProfile);
@@ -1014,15 +1030,14 @@ export function App() {
           (r) => r.label.toLowerCase().includes(kw) || r.hindiLabel.toLowerCase().includes(kw),
         );
         if (matched) {
-          const newTx: Transaction = {
+          const newTx = createTransactionRecord({
             id: `rec-tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             item: matched.label,
             amount: matched.amount,
             category: matched.category,
             date: getTodayISO(),
-            createdAt: new Date().toISOString(),
             source: 'recurring',
-          };
+          });
           const nextTransactions = [newTx, ...userDataRef.current.transactions];
           setUserData((prev) => ({ ...prev, transactions: nextTransactions }));
           const alerts = evaluateBudgetAlerts(
@@ -1229,7 +1244,7 @@ export function App() {
       setAssistantMessage(prompt);
       voiceSpeakRef.current(prompt);
     },
-    [commitPendingExpenses, handleLoginVoiceInput, handleLogout, handleLowClarity],
+    [commitPendingExpenses, createTransactionRecord, handleLoginVoiceInput, handleLogout, handleLowClarity],
   );
 
   const voice = useVoiceEngine({
@@ -1286,15 +1301,14 @@ export function App() {
   }, []);
 
   const handleLogRecurring = (item: RecurringExpense) => {
-    const newTx: Transaction = {
+    const newTx = createTransactionRecord({
       id: `rec-tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       item: item.label,
       amount: item.amount,
       category: item.category,
       date: getTodayISO(),
-      createdAt: new Date().toISOString(),
       source: 'recurring',
-    };
+    });
     const nextTransactions = [newTx, ...userData.transactions];
     setUserData((prev) => ({
       ...prev,
@@ -1310,11 +1324,10 @@ export function App() {
   };
 
   const handleAddManualTransaction = (tx: Omit<Transaction, 'id' | 'createdAt'>) => {
-    const created: Transaction = {
+    const created = createTransactionRecord({
       ...tx,
       id: `manual-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
+    });
     const nextTransactions = [created, ...userData.transactions];
     setUserData((prev) => ({ ...prev, transactions: nextTransactions }));
     const alerts = evaluateBudgetAlerts(
@@ -1713,7 +1726,7 @@ export function App() {
               }))
             }
             onAddManualTransaction={handleAddManualTransaction}
-            onResetSampleData={() => setUserData(createInitialUserData(true))}
+            onResetSampleData={() => setUserData(createInitialUserData(false))}
           />
         )}
 

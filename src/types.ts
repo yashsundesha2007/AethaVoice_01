@@ -43,6 +43,8 @@ export interface Transaction {
   category: Category;
   date: string; // YYYY-MM-DD local date
   createdAt: string;
+  day?: string; // Weekday name e.g. Sunday
+  time?: string; // Local formatted time e.g. 11:06 PM
   rawTranscript?: string;
   source: 'voice' | 'recurring' | 'manual';
 }
