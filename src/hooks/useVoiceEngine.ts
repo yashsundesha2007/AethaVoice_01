@@ -80,6 +80,13 @@ export interface UseVoiceEngineOptions {
 
 const DEFAULT_BARS = new Array<number>(20).fill(0.12);
 
+function isMobileBrowser(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+  );
+}
+
 export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngineOptions) {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -124,6 +131,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   const rmsSamplesRef = useRef<number[]>([]);
   const gotFinalRef = useRef(false);
   const manualStopRef = useRef(false);
+  const latestTranscriptRef = useRef('');
   const sequenceCancelledRef = useRef(false);
   const isMicMutedRef = useRef(false);
   const isAssistantMutedRef = useRef(false);
@@ -180,8 +188,26 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     setIsSpeaking(false);
   }, [ttsSupported]);
 
+  const startFallbackWaveform = useCallback(() => {
+    let phase = 0;
+    const tick = () => {
+      phase += 0.25;
+      const bars = Array.from({ length: 20 }, (_, i) =>
+        0.18 + 0.35 * Math.abs(Math.sin(phase + i * 0.45)),
+      );
+      setWaveformBars(bars);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+  }, []);
+
   const startAudioMonitor = useCallback(async () => {
-    if (!navigator.mediaDevices?.getUserMedia) return;
+    // On mobile phones (Android/iOS), opening a concurrent getUserMedia stream locks
+    // the hardware microphone exclusively and prevents SpeechRecognition from capturing audio.
+    if (isMobileBrowser() || !navigator.mediaDevices?.getUserMedia) {
+      startFallbackWaveform();
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -236,19 +262,9 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
 
       rafRef.current = requestAnimationFrame(update);
     } catch {
-      // Fallback animated waveform when getUserMedia is unavailable in headless/restricted contexts
-      let phase = 0;
-      const tick = () => {
-        phase += 0.25;
-        const bars = Array.from({ length: 20 }, (_, i) =>
-          0.18 + 0.35 * Math.abs(Math.sin(phase + i * 0.45)),
-        );
-        setWaveformBars(bars);
-        rafRef.current = requestAnimationFrame(tick);
-      };
-      rafRef.current = requestAnimationFrame(tick);
+      startFallbackWaveform();
     }
-  }, []);
+  }, [startFallbackWaveform]);
 
   const startListening = useCallback((langOverride?: SpeechLocale) => {
     if (isMicMutedRef.current) {
@@ -261,7 +277,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       setMicError(
-        'Live microphone speech recognition is not supported in this browser. Use the quick voice box below or Chrome/Edge.',
+        'Live voice mic is unavailable in this browser. Open in Google Chrome / Safari (not an in-app browser) or use the text box below.',
       );
       return;
     }
@@ -276,6 +292,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
 
     gotFinalRef.current = false;
     manualStopRef.current = false;
+    latestTranscriptRef.current = '';
     setInterimTranscript('');
 
     const recognition = new Ctor();
@@ -285,41 +302,56 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     recognition.maxAlternatives = 1;
 
     recognition.onresult = (event) => {
-      let interim = '';
-      let finalStr = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
+      let fullCombined = '';
+      let hasFinal = false;
+      for (let i = 0; i < event.results.length; i++) {
         const res = event.results[i];
         const text = res[0]?.transcript ?? '';
-        if (res.isFinal) {
-          finalStr += `${text} `;
-        } else {
-          interim += text;
+        fullCombined += `${text} `;
+        if (i >= event.resultIndex && res.isFinal) {
+          hasFinal = true;
         }
       }
 
-      if (interim) {
-        setInterimTranscript(interim.trim());
+      const trimmed = fullCombined.trim();
+      if (trimmed) {
+        latestTranscriptRef.current = trimmed;
+        setInterimTranscript(trimmed);
       }
 
-      if (finalStr.trim()) {
+      if (hasFinal && trimmed) {
         gotFinalRef.current = true;
-        setInterimTranscript(finalStr.trim());
         const samples = rmsSamplesRef.current;
         const avgRms = samples.length > 0 ? samples.reduce((a, b) => a + b, 0) / samples.length : 0.05;
         stopAudioMonitor();
         setIsListening(false);
-        onFinalRef.current(finalStr.trim(), avgRms);
+        onFinalRef.current(trimmed, avgRms);
       }
     };
 
     recognition.onerror = (event) => {
+      const pending = latestTranscriptRef.current.trim();
+      if (!gotFinalRef.current && pending) {
+        gotFinalRef.current = true;
+        stopAudioMonitor();
+        setIsListening(false);
+        onFinalRef.current(pending, 0.05);
+        return;
+      }
+
       gotFinalRef.current = true; // prevent onend from double-firing onLowClarity
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-        setMicError('Microphone permission denied. Please allow mic access or use the quick text bar below.');
+        setMicError(
+          'Microphone permission denied. Enable Microphone in phone browser site settings, or open in Chrome/Safari.',
+        );
+      } else if (event.error === 'network') {
+        setMicError('Phone voice recognition needs active internet connection. Check your network and try again.');
+      } else if (event.error === 'language-not-supported') {
+        setMicError('Selected voice language is not supported on this phone mic. Switch Mic Language to Hindi or English.');
       } else if (event.error === 'no-speech' || event.error === 'audio-capture') {
         onLowClarityRef.current?.();
       } else if (event.error !== 'aborted') {
-        setMicError(`Voice capture paused (${event.error}). You can try again or type below.`);
+        setMicError(`Voice capture paused (${event.error}). Tap Mic to try again or type below.`);
       }
       stopAudioMonitor();
       setIsListening(false);
@@ -329,21 +361,28 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       stopAudioMonitor();
       setIsListening(false);
       if (!gotFinalRef.current && !manualStopRef.current && !isMicMutedRef.current) {
-        // Speech cut off without recognizable words
+        const pending = latestTranscriptRef.current.trim();
+        if (pending) {
+          // Android Chrome often ends SpeechRecognition before flipping isFinal=true; commit captured text cleanly.
+          gotFinalRef.current = true;
+          onFinalRef.current(pending, 0.05);
+          return;
+        }
         onLowClarityRef.current?.();
       }
     };
 
     recognitionRef.current = recognition;
     setIsListening(true);
-    void startAudioMonitor();
 
     try {
+      // Start recognition synchronously inside the tap gesture before optional audio monitoring
       recognition.start();
+      void startAudioMonitor();
     } catch {
       stopAudioMonitor();
       setIsListening(false);
-      setMicError('Could not start microphone. Please try again.');
+      setMicError('Could not start microphone. Allow mic access or tap Mic again.');
     }
   }, [recognitionLang, startAudioMonitor, stopAudioMonitor, stopSpeaking]);
 
@@ -476,7 +515,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
               if (!isMicMutedRef.current && !isAssistantMutedRef.current) {
                 startListening(options.listenLang ?? lastLangOverrideRef.current);
               }
-            }, 220);
+            }, isMobileBrowser() ? 450 : 220);
           }
         };
 
