@@ -1,4 +1,9 @@
 import type { SpeechLocale, TabId } from '../types';
+import {
+  hasIndicScript,
+  sanitizeForEnglishTts,
+  transliterateIndicToLatin,
+} from './indianTransliterate';
 
 export interface LocaleMessages {
   greetingWord: string;
@@ -50,15 +55,15 @@ const LOCALE_MESSAGES: Record<SpeechLocale, LocaleMessages> = {
     tabGuides: {
       home: {
         shortHint:
-          'Say an expense ("Sabzi 120 aur auto 60"), ask cashflow ("Last week cashflow"), or say "Madad".',
+          'Say an expense ("Sabzi 120 aur auto 60"), ask cash flow ("Last week cash flow"), or say "Madad".',
         spokenGuide:
-          'Aap Voice Home par hain. Kharch likhne ke liye bolein jaise, Sabzi pe 120 diya. Ya hisab poochne ke liye bolein, Last week cashflow dikhao.',
+          'Aap Voice Home par hain. Kharch likhne ke liye bolein jaise, Sabzi pe 120 diya. Ya hisab poochne ke liye bolein, Last week cash flow dikhao.',
       },
       history: {
         shortHint:
-          'Say "Last 10 days cashflow", "Sirf Food dikhao", "Sab dikhao", or "Aakhri kharch delete karo".',
+          'Say "Last 10 days cash flow", "Sirf Food dikhao", "Sab dikhao", or "Aakhri kharch delete karo".',
         spokenGuide:
-          'History khul gayi hai. Aap Last week cashflow, Last 10 days cashflow, Sirf Food dikhao, ya Aakhri kharch delete karo bol sakte hain.',
+          'History khul gayi hai. Aap Last week cash flow, Last 10 days cash flow, Sirf Food dikhao, ya Aakhri kharch delete karo bol sakte hain.',
       },
       budgets: {
         shortHint:
@@ -121,12 +126,12 @@ const LOCALE_MESSAGES: Record<SpeechLocale, LocaleMessages> = {
       home: {
         shortHint: 'Say an expense ("Vegetables 120 and auto 60"), ask spending, or say "Help".',
         spokenGuide:
-          'You are on Voice Home. Speak an expense like, Vegetables 120, or ask Last week cashflow.',
+          'You are on Voice Home. Speak an expense like, Vegetables 120, or ask Last week cash flow.',
       },
       history: {
-        shortHint: 'Say "Last 10 days cashflow", "Show only Food", or "Delete last entry".',
+        shortHint: 'Say "Last 10 days cash flow", "Show only Food", or "Delete last entry".',
         spokenGuide:
-          'History is open. You can say Last week cashflow, Show only Food, or Delete last entry.',
+          'History is open. You can say Last week cash flow, Show only Food, or Delete last entry.',
       },
       budgets: {
         shortHint: 'Say "Set Food budget 5000", "Log milk", or "Open home".',
@@ -675,4 +680,111 @@ const LOCALE_MESSAGES: Record<SpeechLocale, LocaleMessages> = {
 
 export function getLocaleMessages(locale: SpeechLocale = 'hi-IN'): LocaleMessages {
   return LOCALE_MESSAGES[locale] ?? LOCALE_MESSAGES['hi-IN'];
+}
+
+const LOGIN_HINGLISH_TO_EN: Array<[string, string]> = [
+  [
+    'Namaste! ArthaVoice mein swagat hai. Kripya apna 10-digit mobile number bolein.',
+    'Welcome to ArthaVoice! Please say your 10-digit mobile number.',
+  ],
+  [
+    'Maaf kijiye, samajh nahi aaya. Kripya apna 10-digit mobile number dobara bolein.',
+    'Sorry, I did not catch that. Please say your 10-digit mobile number again.',
+  ],
+  [
+    'Mobile number darj ho gaya. Ab kripya apna 4-digit PIN bolein.',
+    'Mobile number entered. Now please say your 4-digit PIN.',
+  ],
+  [
+    'Maaf kijiye, samajh nahi aaya. Kripya apna 4-digit PIN dobara bolein.',
+    'Sorry, I did not catch that. Please say your 4-digit PIN again.',
+  ],
+  [
+    'Galat PIN hai. Kripya apna sahi 4-digit PIN dobara bolein.',
+    'Incorrect PIN. Please say your 4-digit PIN again.',
+  ],
+  [
+    'PIN darj ho gaya. Ab kripya apna naam bolein.',
+    'PIN entered. Now please say your name.',
+  ],
+  [
+    'Naam darj ho gaya. Ab OTP paane ke liye apna email address bolein.',
+    'Name entered. Now please say your email address to receive an OTP.',
+  ],
+  [
+    'PIN reset karne ke liye apna registered 10-digit mobile number bolein.',
+    'Please say your registered 10-digit mobile number to reset your PIN.',
+  ],
+  [
+    'Ab PIN reset OTP paane ke liye apna registered email address bolein.',
+    'Please say your registered email address to receive the PIN reset OTP.',
+  ],
+  [
+    'Kripya email mein aaya 6-digit OTP bolein.',
+    'Please say the 6-digit OTP sent to your email.',
+  ],
+  [
+    'OTP darj ho gaya. Ab apna naya 4-digit PIN bolein.',
+    'OTP entered. Now please say your new 4-digit PIN.',
+  ],
+  [
+    'Aapka PIN safalta se badal gaya hai! Ab aap naye PIN se login kar sakte hain.',
+    'Your PIN has been changed! You can now log in with your new PIN.',
+  ],
+];
+
+/**
+ * Converts Hinglish/regional prompts to crisp English for fallback TTS when the
+ * user's browser has NO Indian voice installed (e.g. only `en-US` Microsoft David),
+ * avoiding awkward letter-by-letter spelling like "K-H-A-R-C-H".
+ */
+export function findEnglishSpeechMatch(rawText: string): string {
+  let result = rawText;
+
+  // Replace greeting prefix while keeping only first name so rare surnames aren't spelled letter-by-letter
+  result = result.replace(/^(?:Namaste|Hello)\s+([^!]+?)!/i, (_m, fullName: string) => {
+    const firstName = fullName.trim().split(/\s+/)[0] || '';
+    return firstName ? `Hello ${firstName}!` : 'Hello!';
+  });
+
+  // Normalize unspaced `cashflow` -> `cash flow` first so exact guide replacements match
+  result = result.replace(/\bcashflow\b/gi, 'cash flow');
+
+  for (const [hinglish, en] of LOGIN_HINGLISH_TO_EN) {
+    if (result.includes(hinglish)) {
+      result = result.replace(hinglish, en);
+    }
+  }
+
+  const hi = LOCALE_MESSAGES['hi-IN'];
+  const en = LOCALE_MESSAGES['en-IN'];
+  const tabs: TabId[] = ['home', 'history', 'budgets', 'reports', 'settings'];
+  for (const tab of tabs) {
+    if (result.includes(hi.tabGuides[tab].spokenGuide)) {
+      result = result.replace(hi.tabGuides[tab].spokenGuide, en.tabGuides[tab].spokenGuide);
+    }
+  }
+
+  const pairs: Array<[string, string]> = [
+    [hi.saved, en.saved],
+    [hi.cancelled, en.cancelled],
+    [hi.repeatWords, en.repeatWords],
+    [hi.lowClarity, en.lowClarity],
+    [hi.clarifyIntent, en.clarifyIntent],
+    [hi.guideOn, en.guideOn],
+    [hi.guideOff, en.guideOff],
+    [hi.langSwitched, en.langSwitched],
+    [hi.reportOpened, en.reportOpened],
+    [hi.confirmSuffix, en.confirmSuffix],
+  ];
+  for (const [src, dst] of pairs) {
+    if (result.includes(src)) {
+      result = result.replace(src, dst);
+    }
+  }
+
+  if (hasIndicScript(result)) {
+    result = transliterateIndicToLatin(result);
+  }
+  return sanitizeForEnglishTts(result);
 }

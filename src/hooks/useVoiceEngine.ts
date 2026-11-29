@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { INDIAN_SPEECH_LANGUAGES } from '../constants';
 import type { SpeechLocale } from '../types';
-import { hasIndicScript, transliterateIndicToLatin } from '../utils/indianTransliterate';
+import { getLocaleMessages, findEnglishSpeechMatch } from '../utils/i18n';
+import {
+  convertHinglishToDevanagari,
+  hasIndicScript,
+  transliterateIndicToLatin,
+} from '../utils/indianTransliterate';
 
 const LANG_STORAGE_KEY = 'arthavoice_lang_v1';
 
@@ -367,33 +372,52 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       const nativeVoice = getMatchedNativeVoice(activeList);
 
       if (nativeVoice) {
-        const utt = new SpeechSynthesisUtterance(rawText);
+        // For hi-IN native Hindi voice (e.g. Google हिन्दी), convert Hinglish Latin words
+        // into Devanagari so it speaks naturally instead of spelling unknown Latin words letter-by-letter.
+        const speechText =
+          recognitionLang === 'hi-IN' && !hasIndicScript(rawText)
+            ? convertHinglishToDevanagari(rawText.replace(/\bcashflow\b/gi, 'cash flow'))
+            : rawText.replace(/\bcashflow\b/gi, 'cash flow');
+        const utt = new SpeechSynthesisUtterance(speechText);
         utt.voice = nativeVoice;
         utt.lang = nativeVoice.lang;
         return utt;
       }
 
-      // Browser lacks a native voice for this Indian language (e.g. gu-IN on Windows Chrome).
-      // Transliterate Indic Unicode to phonetic Latin and use an Indian/English voice so TTS still speaks aloud cleanly.
-      const fallbackVoice =
-        activeList.find((v) => v.lang.toLowerCase() === 'hi-in') ||
+      // If no native voice matches the selected language (e.g. Windows PC with only Microsoft David en-US),
+      // check whether ANY Indian voice (`hi-IN` or `en-IN`) is available; otherwise speak clean English!
+      const indianFallback =
         activeList.find((v) => v.lang.toLowerCase() === 'en-in') ||
-        activeList.find((v) => v.lang.toLowerCase().startsWith('hi')) ||
+        activeList.find((v) => v.lang.toLowerCase() === 'hi-in') ||
+        activeList.find((v) => v.lang.toLowerCase().startsWith('hi'));
+
+      const englishVoice =
+        indianFallback ||
         activeList.find((v) => v.lang.toLowerCase().startsWith('en')) ||
         activeList[0] ||
         null;
 
-      const spokenText = hasIndicScript(rawText) ? transliterateIndicToLatin(rawText) : rawText;
-      const utt = new SpeechSynthesisUtterance(spokenText);
-      if (fallbackVoice) {
-        utt.voice = fallbackVoice;
-        utt.lang = fallbackVoice.lang;
+      let spokenText: string;
+      if (!indianFallback || !englishVoice || englishVoice.lang.toLowerCase().startsWith('en')) {
+        // Pure English / non-Indian OS voice: avoid letter-by-letter Hinglish spelling (e.g. K-H-A-R-C-H)
+        // except keep regional phonetic pronunciation only when an Indian `hi-IN` voice is speaking non-hi locale.
+        spokenText = findEnglishSpeechMatch(rawText);
+      } else if (hasIndicScript(rawText)) {
+        spokenText = transliterateIndicToLatin(rawText);
       } else {
-        utt.lang = 'en-IN';
+        spokenText = convertHinglishToDevanagari(rawText.replace(/\bcashflow\b/gi, 'cash flow'));
+      }
+
+      const utt = new SpeechSynthesisUtterance(spokenText);
+      if (englishVoice) {
+        utt.voice = englishVoice;
+        utt.lang = englishVoice.lang;
+      } else {
+        utt.lang = getLocaleMessages(recognitionLang) ? 'en-IN' : 'en-US';
       }
       return utt;
     },
-    [availableVoices, getMatchedNativeVoice, ttsSupported],
+    [availableVoices, getMatchedNativeVoice, recognitionLang, ttsSupported],
   );
 
   const speak = useCallback(
@@ -428,51 +452,70 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       sequenceCancelledRef.current = false;
       window.speechSynthesis.cancel();
 
-      const utterance = prepareUtterance(text);
-      utterance.rate = 0.95;
-      utterance.pitch = 1.0;
+      const speakNow = () => {
+        if (sequenceCancelledRef.current || isAssistantMutedRef.current) return;
+        const utterance = prepareUtterance(text);
+        utterance.rate = 0.95;
+        utterance.pitch = 1.0;
 
-      setIsSpeaking(true);
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        setIsSpeaking(false);
-        options?.onDone?.();
-        if (
-          options?.listenAfter &&
-          !sequenceCancelledRef.current &&
-          !isAssistantMutedRef.current &&
-          !isMicMutedRef.current &&
-          speechSupported
-        ) {
-          setTimeout(() => {
-            if (!isMicMutedRef.current && !isAssistantMutedRef.current) {
-              startListening(options.listenLang ?? lastLangOverrideRef.current);
-            }
-          }, 220);
-        }
-      };
+        setIsSpeaking(true);
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          setIsSpeaking(false);
+          options?.onDone?.();
+          if (
+            options?.listenAfter &&
+            !sequenceCancelledRef.current &&
+            !isAssistantMutedRef.current &&
+            !isMicMutedRef.current &&
+            speechSupported
+          ) {
+            setTimeout(() => {
+              if (!isMicMutedRef.current && !isAssistantMutedRef.current) {
+                startListening(options.listenLang ?? lastLangOverrideRef.current);
+              }
+            }, 220);
+          }
+        };
 
-      utterance.onend = () => {
-        pendingAutoplaySpeechRef.current = null;
-        finish();
-      };
-      utterance.onerror = (ev) => {
-        if (ev.error === 'not-allowed' && !isAssistantMutedRef.current) {
-          pendingAutoplaySpeechRef.current = text;
-        }
-        finish();
-      };
-      window.speechSynthesis.speak(utterance);
-
-      // Safety fallback in case browser TTS doesn't fire onend in headless environments
-      const estimatedMs = Math.min(14000, Math.max(2500, text.length * 75));
-      window.setTimeout(() => {
-        if (!settled && !window.speechSynthesis.speaking) {
+        utterance.onend = () => {
+          pendingAutoplaySpeechRef.current = null;
           finish();
-        }
-      }, estimatedMs);
+        };
+        utterance.onerror = (ev) => {
+          if (ev.error === 'not-allowed' && !isAssistantMutedRef.current) {
+            pendingAutoplaySpeechRef.current = text;
+          }
+          finish();
+        };
+        window.speechSynthesis.speak(utterance);
+
+        // Safety fallback in case browser TTS doesn't fire onend in headless environments
+        const estimatedMs = Math.min(14000, Math.max(2500, text.length * 75));
+        window.setTimeout(() => {
+          if (!settled && !window.speechSynthesis.speaking) {
+            finish();
+          }
+        }, estimatedMs);
+      };
+
+      // Chrome often returns [] from getVoices() right after page load until `voiceschanged` fires
+      if (window.speechSynthesis.getVoices().length === 0) {
+        let fired = false;
+        const runOnce = () => {
+          if (fired) return;
+          fired = true;
+          window.speechSynthesis.removeEventListener?.('voiceschanged', runOnce);
+          speakNow();
+        };
+        window.speechSynthesis.addEventListener?.('voiceschanged', runOnce);
+        window.setTimeout(runOnce, 600);
+        return;
+      }
+
+      speakNow();
     },
     [prepareUtterance, speechSupported, startListening, stopAudioMonitor, ttsSupported],
   );

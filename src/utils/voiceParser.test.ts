@@ -19,7 +19,11 @@ import {
   parseVoiceInput,
 } from './voiceParser';
 import { getTabGuidePrompt } from './voiceGuidePrompts';
-import { transliterateIndicToLatin } from './indianTransliterate';
+import {
+  convertHinglishToDevanagari,
+  transliterateIndicToLatin,
+} from './indianTransliterate';
+import { findEnglishSpeechMatch } from './i18n';
 import type { Transaction } from '../types';
 import { DEFAULT_BUDGETS } from '../constants';
 
@@ -123,6 +127,20 @@ describe('parseVoiceInput', () => {
     expect(getTabGuidePrompt('settings', 'en-IN').spokenGuide).toContain('Settings is open');
     expect(transliterateIndicToLatin('ભાષા ગુજરાતી પર સેટ થઈ ગઈ છે.')).toMatch(/^[a-zA-Z0-9\s.]+$/);
     expect(transliterateIndicToLatin('સેવ થઈ ગયું.')).toMatch(/^[a-zA-Z0-9\s.]+$/);
+
+    const sampleHinglish =
+      'Namaste Vidhi Swarnkar! Aap Voice Home par hain. Kharch likhne ke liye bolein jaise, Sabzi pe 120 diya. Ya hisab poochne ke liye bolein, Last week cashflow dikhao.';
+    const devanagariTts = convertHinglishToDevanagari(sampleHinglish);
+    expect(devanagariTts).toContain('नमस्ते');
+    expect(devanagariTts).toContain('खर्च');
+    expect(devanagariTts).not.toContain('kharch');
+
+    const englishFallbackTts = findEnglishSpeechMatch(sampleHinglish);
+    expect(englishFallbackTts).toBe(
+      'Hello Vidhi! You are on Voice Home. Speak an expense like, Vegetables 120, or ask Last week cash flow.',
+    );
+    expect(englishFallbackTts).not.toContain('Swarnkar');
+    expect(englishFallbackTts).not.toContain('cashflow');
   });
 
   it('parses navigation and report narration commands', () => {
