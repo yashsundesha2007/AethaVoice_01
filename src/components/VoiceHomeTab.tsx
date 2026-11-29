@@ -173,7 +173,7 @@ export function VoiceHomeTab({
                   onClick={() => onSpeakText(alert.spokenMessage)}
                 >
                   <Volume2 size={20} aria-hidden="true" />
-                  Sunein
+                  {msgs.listenBtn}
                 </button>
               </div>
             );
@@ -639,7 +639,7 @@ export function VoiceHomeTab({
             type="text"
             className="input-lg"
             style={{ flex: '1 1 260px' }}
-            placeholder='Try: "Arre aaj sabzi pe 120 aur auto ka 60 diya"'
+            placeholder={msgs.sampleExample}
             aria-label="Type spoken command or expense"
             value={typedInput}
             onChange={(e) => setTypedInput(e.target.value)}

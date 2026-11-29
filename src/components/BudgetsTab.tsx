@@ -267,7 +267,9 @@ export function BudgetsTab({
             <Repeat size={24} color="#34D399" aria-hidden="true" />
             <div>
               <h2 style={{ margin: 0, fontSize: '23px', fontWeight: 800 }}>
-                1-Tap Recurring Expenses (Rozana / Mahine ke Kharch)
+                {locale === 'hi-IN'
+                  ? '1-Tap Recurring Expenses (Rozana / Mahine ke Kharch)'
+                  : '1-Tap Recurring Expenses'}
               </h2>
               <div style={{ fontSize: '16px', color: 'var(--text-secondary)' }}>
                 Tap once to log Milk, Rent, Electricity or Recharge instantly.
@@ -379,7 +381,7 @@ export function BudgetsTab({
                 <div>
                   <div style={{ fontSize: '20px', fontWeight: 800 }}>{item.label}</div>
                   <div style={{ fontSize: '16px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                    {item.hindiLabel} • {item.category}
+                    {locale === 'hi-IN' ? `${item.hindiLabel} • ${item.category}` : item.category}
                   </div>
                   <div className="currency-md" style={{ color: meta.color, marginTop: '6px' }}>
                     {formatINR(item.amount)}

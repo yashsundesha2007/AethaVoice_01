@@ -332,7 +332,9 @@ export function HistoryTab({
         {/* Time Period Cashflow Filter Pills + Custom Last N Days */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', background: 'var(--bg-subtle)', borderRadius: '14px' }}>
           <div style={{ fontWeight: 800, fontSize: '17px' }}>
-            Time Period Cashflow Filter (Samay ke Hisab se Dekhein):
+            {locale === 'hi-IN'
+              ? 'Time Period Cashflow Filter (Samay ke Hisab se Dekhein):'
+              : 'Time Period Cash Flow Filter:'}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }} role="group" aria-label="Filter by time period">
             {timePresets.map((preset) => {
@@ -395,7 +397,11 @@ export function HistoryTab({
                 type="text"
                 className="input-lg"
                 style={{ minHeight: '46px', padding: '8px 12px', fontSize: '16px' }}
-                placeholder='Ask e.g. "last 15 days cashflow" or "kal ka hisab"'
+                placeholder={
+                  locale === 'hi-IN'
+                    ? 'Ask e.g. "last 15 days cashflow" or "kal ka hisab"'
+                    : 'Ask e.g. "last 15 days cash flow" or "yesterday spending"'
+                }
                 aria-label="Ask cashflow for a time period"
                 value={cashflowAskInput}
                 onChange={(e) => setCashflowAskInput(e.target.value)}
@@ -431,7 +437,9 @@ export function HistoryTab({
       {/* Grouped Transactions */}
       {groupedByDate.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: '36px 20px' }}>
-          <div style={{ fontSize: '21px', fontWeight: 700 }}>Koi kharch nahi mila (No matching expenses)</div>
+          <div style={{ fontSize: '21px', fontWeight: 700 }}>
+            {locale === 'hi-IN' ? 'Koi kharch nahi mila (No matching expenses)' : 'No matching expenses found.'}
+          </div>
           <p style={{ color: 'var(--text-secondary)', marginBottom: 0 }}>
             Speak on Voice Home or tap &ldquo;Add Entry&rdquo; above to log an expense.
           </p>
