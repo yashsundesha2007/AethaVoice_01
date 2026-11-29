@@ -145,6 +145,12 @@ export function saveSession(profile: UserProfile | null): void {
   }
 }
 
+export function accountExistsByMobile(mobile: string): boolean {
+  const cleanMobile = mobile.replace(/\D/g, '');
+  if (cleanMobile.length !== 10) return false;
+  return Boolean(readAccounts()[cleanMobile]);
+}
+
 export function verifyMobilePinCredentials(
   mobile: string,
   pin: string,

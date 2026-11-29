@@ -30,6 +30,7 @@ import {
 import { getTodayISO } from './utils/dateUtils';
 import { sendEmailOtp, verifyEmailOtp } from './utils/emailOtp';
 import {
+  accountExistsByMobile,
   createInitialUserData,
   getStoredSession,
   loadUserData,
@@ -250,6 +251,27 @@ export function App() {
     setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askMobile);
   }, []);
 
+  const handleExistingUserLogin = useCallback(
+    (mobileVal?: string, pinVal?: string, fromVoice = false) => {
+      const st = loginStateRef.current;
+      const m = mobileVal ?? st.mobile;
+      const p = pinVal ?? st.pin;
+      const res = loginWithMobilePin(m, p);
+      if (res.ok) {
+        setLoginError(null);
+        handleLoginSuccess(res.profile, fromVoice);
+      } else {
+        setLoginPin('');
+        setLoginError(res.error);
+        if (fromVoice) {
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.wrongPin);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.wrongPin, { listenAfter: true });
+        }
+      }
+    },
+    [handleLoginSuccess],
+  );
+
   const issueOtpForLogin = useCallback(
     async (mobile: string, pin: string, name: string, email: string, fromVoice = false) => {
       const credCheck = verifyMobilePinCredentials(mobile, pin);
@@ -260,6 +282,10 @@ export function App() {
           voiceSpeakRef.current(credCheck.error, { listenAfter: true });
         }
         return false;
+      }
+      if (credCheck.isExisting) {
+        handleExistingUserLogin(mobile, pin, fromVoice);
+        return true;
       }
       const cleanName = name.trim();
       if (cleanName.length < 2) {
@@ -311,7 +337,7 @@ export function App() {
         setOtpSending(false);
       }
     },
-    [],
+    [handleExistingUserLogin],
   );
 
   const handleVerifyOtpAndLogin = useCallback(
@@ -410,6 +436,10 @@ export function App() {
           return;
         }
         setLoginPin(intent.pin);
+        if (credCheck.isExisting) {
+          handleExistingUserLogin(mobile, intent.pin, true);
+          return;
+        }
         if (!hasName) {
           setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askName);
           voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askName, { listenAfter: true, listenLang: 'en-IN' });
@@ -466,7 +496,7 @@ export function App() {
       setLoginVoiceFeedback(repeatPrompt);
       voiceSpeakRef.current(repeatPrompt, { listenAfter: true });
     },
-    [handleVerifyOtpAndLogin, issueOtpForLogin],
+    [handleExistingUserLogin, handleVerifyOtpAndLogin, issueOtpForLogin],
   );
 
   const handleVoiceCommand = useCallback(
@@ -824,6 +854,8 @@ export function App() {
     }
   };
 
+  const isExistingLoginUser = useMemo(() => accountExistsByMobile(loginMobile), [loginMobile]);
+
   if (!profile) {
     return (
       <LoginScreen
@@ -836,6 +868,7 @@ export function App() {
         staticOtpCode={staticOtpCode}
         otpSending={otpSending}
         otpVerifying={otpVerifying}
+        isExistingUser={isExistingLoginUser}
         error={loginError}
         isListening={voice.isListening}
         isSpeaking={voice.isSpeaking}
@@ -855,6 +888,7 @@ export function App() {
             voice.stopListening();
           } else {
             const needEn =
+              !isExistingLoginUser &&
               loginMobile.length === 10 &&
               loginPin.length === 4 &&
               !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(loginEmail.trim()) &&
@@ -879,6 +913,7 @@ export function App() {
         onVerifyOtpAndLogin={() => {
           void handleVerifyOtpAndLogin();
         }}
+        onLoginExisting={() => handleExistingUserLogin()}
         onCancelOtp={() => {
           setOtpSent(false);
           setStaticOtpCode(null);

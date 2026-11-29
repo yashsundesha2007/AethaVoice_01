@@ -27,6 +27,7 @@ interface LoginScreenProps {
   staticOtpCode: string | null;
   otpSending: boolean;
   otpVerifying: boolean;
+  isExistingUser: boolean;
   error: string | null;
   isListening: boolean;
   isSpeaking: boolean;
@@ -50,6 +51,7 @@ interface LoginScreenProps {
   onRequestOtp: () => void;
   onResendOtp: () => void;
   onVerifyOtpAndLogin: () => void;
+  onLoginExisting: () => void;
   onCancelOtp: () => void;
 }
 
@@ -63,6 +65,7 @@ export function LoginScreen({
   staticOtpCode,
   otpSending,
   otpVerifying,
+  isExistingUser,
   error,
   isListening,
   isSpeaking,
@@ -86,6 +89,7 @@ export function LoginScreen({
   onRequestOtp,
   onResendOtp,
   onVerifyOtpAndLogin,
+  onLoginExisting,
   onCancelOtp,
 }: LoginScreenProps) {
   const [showPin, setShowPin] = useState(false);
@@ -99,7 +103,7 @@ export function LoginScreen({
     ? 'otp'
     : mobile.length < 10
       ? 'mobile'
-      : pin.length < 4
+      : pin.length < 4 || isExistingUser
         ? 'pin'
         : name.trim().length < 2
           ? 'name'
@@ -131,13 +135,15 @@ export function LoginScreen({
     loginStep === 'mobile'
       ? 'Tap Mic & say your 10-digit mobile number.'
       : loginStep === 'pin'
-        ? 'Tap Mic & say your 4-digit PIN.'
+        ? isExistingUser
+          ? 'Registered number found! Enter or say your 4-digit PIN to login.'
+          : 'Tap Mic & say your 4-digit PIN.'
         : loginStep === 'name'
-          ? 'Tap Mic & say your name.'
+          ? 'New account: Tap Mic & say your name.'
           : loginStep === 'email'
             ? hasValidEmail
               ? 'Ready! Click "Send OTP to Email" below.'
-              : 'Tap Mic & say your email (e.g. "yash at gmail dot com").'
+              : 'New account: Tap Mic & say your email (e.g. "yash at gmail dot com").'
             : 'Tap Mic & say the 6-digit OTP from your email.';
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -145,6 +151,8 @@ export function LoginScreen({
     onClearError();
     if (otpSent) {
       onVerifyOtpAndLogin();
+    } else if (isExistingUser) {
+      onLoginExisting();
     } else {
       onRequestOtp();
     }
@@ -429,50 +437,72 @@ export function LoginScreen({
                   </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="login-name"
-                    style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
-                  >
-                    <User size={20} color="#059669" aria-hidden="true" />
-                    3. Your Name (Aapka Naam)
-                  </label>
-                  <input
-                    id="login-name"
-                    type="text"
-                    placeholder="e.g. Yash / Meena"
-                    className="input-lg"
-                    value={name}
-                    onFocus={onPauseMic}
-                    onChange={(e) => {
-                      onClearError();
-                      onChangeName(e.target.value);
+                {mobile.length === 10 && (
+                  <div
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: '12px',
+                      background: isExistingUser ? 'var(--emerald-light)' : 'var(--bg-subtle)',
+                      border: `1px solid ${isExistingUser ? 'var(--emerald)' : 'var(--border-color)'}`,
+                      color: isExistingUser ? 'var(--emerald-dark)' : 'var(--text-secondary)',
+                      fontSize: '15px',
+                      fontWeight: 700,
                     }}
-                  />
-                </div>
+                  >
+                    {isExistingUser
+                      ? 'Existing account found — log in directly with your 4-digit PIN (no Name or Email OTP required).'
+                      : 'New user — enter PIN, Name, and Email to verify with OTP and create your account.'}
+                  </div>
+                )}
 
-                <div>
-                  <label
-                    htmlFor="login-email"
-                    style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
-                  >
-                    <Mail size={20} color="#059669" aria-hidden="true" />
-                    4. Email Address (For Free Real OTP)
-                  </label>
-                  <input
-                    id="login-email"
-                    type="email"
-                    inputMode="email"
-                    placeholder="e.g. yash@gmail.com"
-                    className="input-lg"
-                    value={email}
-                    onFocus={onPauseMic}
-                    onChange={(e) => {
-                      onClearError();
-                      onChangeEmail(e.target.value);
-                    }}
-                  />
-                </div>
+                {!isExistingUser && (
+                  <>
+                    <div>
+                      <label
+                        htmlFor="login-name"
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
+                      >
+                        <User size={20} color="#059669" aria-hidden="true" />
+                        3. Your Name (Aapka Naam)
+                      </label>
+                      <input
+                        id="login-name"
+                        type="text"
+                        placeholder="e.g. Yash / Meena"
+                        className="input-lg"
+                        value={name}
+                        onFocus={onPauseMic}
+                        onChange={(e) => {
+                          onClearError();
+                          onChangeName(e.target.value);
+                        }}
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="login-email"
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
+                      >
+                        <Mail size={20} color="#059669" aria-hidden="true" />
+                        4. Email Address (For New User OTP)
+                      </label>
+                      <input
+                        id="login-email"
+                        type="email"
+                        inputMode="email"
+                        placeholder="e.g. yash@gmail.com"
+                        className="input-lg"
+                        value={email}
+                        onFocus={onPauseMic}
+                        onChange={(e) => {
+                          onClearError();
+                          onChangeEmail(e.target.value);
+                        }}
+                      />
+                    </div>
+                  </>
+                )}
               </>
             ) : (
               /* Step 5: Real Email OTP Verification */
@@ -674,10 +704,12 @@ export function LoginScreen({
               {otpSent
                 ? otpVerifying
                   ? 'Verifying OTP...'
-                  : 'Verify Email OTP & Login'
-                : otpSending
-                  ? 'Sending Email OTP...'
-                  : 'Send OTP to Email'}
+                  : 'Verify Email OTP & Sign Up'
+                : isExistingUser
+                  ? 'Login with Mobile & PIN'
+                  : otpSending
+                    ? 'Sending Email OTP...'
+                    : 'Send OTP to Email (Sign Up)'}
             </button>
           </form>
         </section>
