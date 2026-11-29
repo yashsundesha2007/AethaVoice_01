@@ -1,4 +1,4 @@
-import { DEFAULT_BUDGETS, DEFAULT_RECURRING } from '../constants';
+import { DEFAULT_RECURRING, INITIAL_ZERO_BUDGETS } from '../constants';
 import type { Transaction, UserData, UserProfile } from '../types';
 import { getDateOffsetISO, toLocalDateString } from './dateUtils';
 
@@ -103,7 +103,7 @@ function buildSeedTransactions(): Transaction[] {
 export function createInitialUserData(includeStarterWeek = true): UserData {
   return {
     transactions: includeStarterWeek ? buildSeedTransactions() : [],
-    budgets: { ...DEFAULT_BUDGETS },
+    budgets: { ...INITIAL_ZERO_BUDGETS },
     recurring: DEFAULT_RECURRING.map((r) => ({ ...r })),
   };
 }
@@ -409,7 +409,7 @@ export function loadUserData(userId: string): UserData {
     const parsed = JSON.parse(raw) as Partial<UserData>;
     return {
       transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-      budgets: { ...DEFAULT_BUDGETS, ...(parsed.budgets || {}) },
+      budgets: { ...INITIAL_ZERO_BUDGETS, ...(parsed.budgets || {}) },
       recurring: Array.isArray(parsed.recurring)
         ? parsed.recurring
         : DEFAULT_RECURRING.map((r) => ({ ...r })),

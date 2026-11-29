@@ -1,10 +1,12 @@
-export type Category =
+export type BuiltInCategory =
   | 'Food'
   | 'Transport'
   | 'Medical'
   | 'Bills'
   | 'Groceries'
   | 'Others';
+
+export type Category = BuiltInCategory | (string & {});
 
 export type DetectedLanguage =
   | 'Hinglish'
@@ -154,6 +156,7 @@ export type ParsedVoiceResult =
       kind: 'set_budget';
       category: Category;
       amount: number;
+      isNewCategory?: boolean;
       language: DetectedLanguage;
     }
   | {

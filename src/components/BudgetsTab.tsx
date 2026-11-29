@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { AlertTriangle, Minus, Plus, PlusCircle, Repeat, Zap } from 'lucide-react';
-import { CATEGORIES, CATEGORY_META } from '../constants';
+import { AlertTriangle, Minus, Plus, PlusCircle, Repeat, Save, Zap } from 'lucide-react';
+import { getAllBudgetCategories, getCategoryMeta } from '../constants';
 import type { Category, QueryAnswer, RecurringExpense, SpeechLocale, Transaction } from '../types';
 import { getMonthCategorySpend } from '../utils/budgetAndQueries';
 import { formatINR } from '../utils/dateUtils';
@@ -32,10 +32,36 @@ export function BudgetsTab({
   onAddRecurring,
 }: BudgetsTabProps) {
   const msgs = getLocaleMessages(locale);
+  const allCategories = getAllBudgetCategories(budgets);
+  const [selectedBudgetCat, setSelectedBudgetCat] = useState<string>(allCategories[0] ?? 'Food');
+  const [customCategoryName, setCustomCategoryName] = useState('');
+  const [budgetLimitInput, setBudgetLimitInput] = useState('');
+  const [budgetFormFeedback, setBudgetFormFeedback] = useState<string | null>(null);
   const [showAddRecurring, setShowAddRecurring] = useState(false);
   const [recLabel, setRecLabel] = useState('');
   const [recAmount, setRecAmount] = useState('');
   const [recCategory, setRecCategory] = useState<Category>('Bills');
+
+  const handleSaveManualBudget = (e: React.FormEvent) => {
+    e.preventDefault();
+    const isCustom = selectedBudgetCat === '__custom__';
+    const rawCat = isCustom ? customCategoryName.trim() : selectedBudgetCat.trim();
+    if (!rawCat) return;
+    const formattedCat = rawCat
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      .join(' ');
+    const parsedAmt = budgetLimitInput.trim() === '' ? 0 : Number(budgetLimitInput);
+    if (Number.isNaN(parsedAmt) || parsedAmt < 0) return;
+
+    const finalAmt = Math.round(parsedAmt);
+    onUpdateBudget(formattedCat, finalAmt);
+    setSelectedBudgetCat(formattedCat);
+    setCustomCategoryName('');
+    setBudgetLimitInput('');
+    setBudgetFormFeedback(`${formattedCat} budget set to ${formatINR(finalAmt)}`);
+  };
 
   const handleAddRecurring = (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,6 +127,110 @@ export function BudgetsTab({
           </p>
         </div>
 
+        {/* Manual Set Budget & Category Form */}
+        <form
+          onSubmit={handleSaveManualBudget}
+          className="card"
+          aria-label="Set Budget and Category"
+          style={{
+            marginBottom: '16px',
+            background: 'var(--bg-subtle)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-primary)' }}>
+              Set Budget &amp; Category (Manual or Voice)
+            </div>
+            <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+              Voice tip: &ldquo;Food budget 5000 karo&rdquo; or &ldquo;Add Shopping budget 3000&rdquo;
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+              gap: '10px',
+              alignItems: 'end',
+            }}
+          >
+            <div>
+              <label htmlFor="budget-category-select" style={{ display: 'block', fontWeight: 700, marginBottom: '4px' }}>
+                Budget Category
+              </label>
+              <select
+                id="budget-category-select"
+                className="input-lg"
+                value={selectedBudgetCat}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedBudgetCat(val);
+                  if (val !== '__custom__') {
+                    setBudgetLimitInput(String(budgets[val] ?? 0));
+                  } else {
+                    setBudgetLimitInput('');
+                  }
+                }}
+              >
+                {allCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                <option value="__custom__">+ Add New Category...</option>
+              </select>
+            </div>
+
+            {selectedBudgetCat === '__custom__' && (
+              <div>
+                <label htmlFor="custom-budget-category" style={{ display: 'block', fontWeight: 700, marginBottom: '4px' }}>
+                  New Category Name
+                </label>
+                <input
+                  id="custom-budget-category"
+                  type="text"
+                  required
+                  placeholder="e.g. Shopping, Education"
+                  className="input-lg"
+                  value={customCategoryName}
+                  onChange={(e) => setCustomCategoryName(e.target.value)}
+                />
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="manual-budget-amount" style={{ display: 'block', fontWeight: 700, marginBottom: '4px' }}>
+                Monthly Budget (₹)
+              </label>
+              <input
+                id="manual-budget-amount"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={100}
+                placeholder="e.g. 3000"
+                className="input-lg"
+                value={budgetLimitInput}
+                onChange={(e) => setBudgetLimitInput(e.target.value)}
+              />
+            </div>
+
+            <button type="submit" className="btn btn-primary" style={{ minHeight: '54px' }}>
+              <Save size={18} aria-hidden="true" />
+              Set Budget
+            </button>
+          </div>
+
+          {budgetFormFeedback && (
+            <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--emerald-dark)' }}>
+              {budgetFormFeedback}
+            </div>
+          )}
+        </form>
+
         <div
           style={{
             display: 'grid',
@@ -108,15 +238,15 @@ export function BudgetsTab({
             gap: '14px',
           }}
         >
-          {CATEGORIES.map((cat) => {
-            const meta = CATEGORY_META[cat];
+          {allCategories.map((cat) => {
+            const meta = getCategoryMeta(cat);
             const limit = budgets[cat] ?? 0;
             const spent = getMonthCategorySpend(transactions, cat);
             const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
             const clampedWidth = Math.min(100, Math.max(0, pct));
 
-            const isExceeded = pct >= 100;
-            const isWarning = !isExceeded && pct >= 80;
+            const isExceeded = limit > 0 && pct >= 100;
+            const isWarning = limit > 0 && !isExceeded && pct >= 80;
 
             const isHighlighted = highlightedCategory === cat;
             const statusColor = isExceeded ? 'var(--red)' : isWarning ? 'var(--gold)' : '#34D399';
@@ -210,10 +340,12 @@ export function BudgetsTab({
                       / {formatINR(limit)}
                     </span>
                   </div>
-                  <span style={{ fontSize: '16px', fontWeight: 700, color: statusColor }}>
-                    {limit - spent >= 0
-                      ? `${formatINR(limit - spent)} ${msgs.remainingWord}`
-                      : `${formatINR(spent - limit)} ${msgs.overWord}`}
+                  <span style={{ fontSize: '16px', fontWeight: 700, color: limit <= 0 ? 'var(--text-secondary)' : statusColor }}>
+                    {limit <= 0
+                      ? 'Not set (₹0)'
+                      : limit - spent >= 0
+                        ? `${formatINR(limit - spent)} ${msgs.remainingWord}`
+                        : `${formatINR(spent - limit)} ${msgs.overWord}`}
                   </span>
                 </div>
 
@@ -224,14 +356,14 @@ export function BudgetsTab({
                     className="btn btn-secondary"
                     style={{ minHeight: '46px', padding: '6px 12px' }}
                     aria-label={`Decrease ${cat} budget by 500`}
-                    onClick={() => onUpdateBudget(cat, Math.max(500, limit - 500))}
+                    onClick={() => onUpdateBudget(cat, Math.max(0, limit - 500))}
                   >
                     <Minus size={18} /> 500
                   </button>
                   <input
                     type="number"
                     inputMode="numeric"
-                    min={100}
+                    min={0}
                     step={100}
                     aria-label={`Monthly limit for ${cat}`}
                     className="input-lg"
@@ -342,7 +474,7 @@ export function BudgetsTab({
                 value={recCategory}
                 onChange={(e) => setRecCategory(e.target.value as Category)}
               >
-                {CATEGORIES.map((c) => (
+                {allCategories.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -363,7 +495,7 @@ export function BudgetsTab({
           }}
         >
           {recurring.map((item) => {
-            const meta = CATEGORY_META[item.category];
+            const meta = getCategoryMeta(item.category);
             return (
               <div
                 key={item.id}

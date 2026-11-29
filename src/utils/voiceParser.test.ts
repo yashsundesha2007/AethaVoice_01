@@ -6,6 +6,7 @@ import {
 } from './budgetAndQueries';
 import {
   changeAccountPin,
+  createInitialUserData,
   getAccountSummaryByMobile,
   loginWithMobilePin,
   resetAccountPin,
@@ -751,5 +752,64 @@ describe('budgetAndQueries', () => {
     if (bookExpense.kind === 'expenses') {
       expect(bookExpense.items[0].amount).toBe(200);
     }
+  });
+
+  it('initializes new user budgets to zero and supports custom budget categories manually or by voice', () => {
+    const initial = createInitialUserData(true);
+    expect(initial.budgets).toEqual({
+      Food: 0,
+      Transport: 0,
+      Medical: 0,
+      Bills: 0,
+      Groceries: 0,
+      Others: 0,
+    });
+
+    // Zero budgets should not falsely trigger exceeded alerts or negative remaining budget errors
+    expect(evaluateBudgetAlerts(initial.transactions, initial.budgets, undefined, FIXED_NOW)).toHaveLength(0);
+    const zeroFoodAns = answerFinancialQuery('category_budget', initial.transactions, initial.budgets, 'Food', FIXED_NOW);
+    expect(zeroFoodAns.headlineValue).toBe('₹0');
+    expect(zeroFoodAns.title).toContain('Not Set');
+
+    // Voice setting built-in and custom budget categories (with or without initial amount)
+    expect(parseVoiceInput('Food budget 0 karo')).toMatchObject({
+      kind: 'set_budget',
+      category: 'Food',
+      amount: 0,
+    });
+    expect(parseVoiceInput('Shopping budget 3000 karo')).toMatchObject({
+      kind: 'set_budget',
+      category: 'Shopping',
+      amount: 3000,
+    });
+    expect(parseVoiceInput('शॉपिंग बजट 3000 करो')).toMatchObject({
+      kind: 'set_budget',
+      category: 'Shopping',
+      amount: 3000,
+    });
+    expect(parseVoiceInput('Add budget category Education')).toMatchObject({
+      kind: 'set_budget',
+      category: 'Education',
+      amount: 0,
+      isNewCategory: true,
+    });
+
+    // Custom category totals and alerts work alongside built-in categories
+    const withCustomBudgets = { ...initial.budgets, Education: 2000 };
+    const customTx = [
+      {
+        id: 'c1',
+        item: 'Books',
+        amount: 1800,
+        category: 'Education',
+        date: '2026-11-20',
+        createdAt: '2026-11-20T10:00:00Z',
+        source: 'manual' as const,
+      },
+    ];
+    const totalAns = answerFinancialQuery('total_budget', customTx, withCustomBudgets, undefined, FIXED_NOW);
+    expect(totalAns.detailText).toContain('₹2,000');
+    const customAlerts = evaluateBudgetAlerts(customTx, withCustomBudgets, undefined, FIXED_NOW);
+    expect(customAlerts.some((a) => a.category === 'Education' && a.level === 'warning')).toBe(true);
   });
 });

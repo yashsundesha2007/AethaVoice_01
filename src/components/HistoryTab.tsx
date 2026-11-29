@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Calendar, Check, Edit3, PlusCircle, RotateCcw, Search, Send, Trash2, Volume2, X } from 'lucide-react';
-import { CATEGORIES, CATEGORY_META } from '../constants';
+import { CATEGORIES, getCategoryMeta } from '../constants';
 import type { CashflowSummary, Category, HistoryTimeRange, SpeechLocale, Transaction } from '../types';
 import { formatDisplayDate, formatINR, getTodayISO, isDateInHistoryRange } from '../utils/dateUtils';
 import { getLocaleMessages } from '../utils/i18n';
 
 interface HistoryTabProps {
   transactions: Transaction[];
+  budgetCategories?: readonly Category[];
   timeRange: HistoryTimeRange;
   selectedCategory: Category | 'All';
   cashflowSummary: CashflowSummary | null;
@@ -23,6 +24,7 @@ interface HistoryTabProps {
 
 export function HistoryTab({
   transactions,
+  budgetCategories = CATEGORIES,
   timeRange,
   selectedCategory,
   cashflowSummary,
@@ -285,7 +287,7 @@ export function HistoryTab({
                 value={newCategory}
                 onChange={(e) => setNewCategory(e.target.value as Category)}
               >
-                {CATEGORIES.map((c) => (
+                {budgetCategories.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -416,7 +418,7 @@ export function HistoryTab({
 
         {/* Category Filter Pills */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }} role="group" aria-label="Filter by category">
-          {(['All', ...CATEGORIES] as const).map((cat) => {
+          {(['All', ...budgetCategories] as const).map((cat) => {
             const active = selectedCategory === cat;
             return (
               <button
@@ -468,7 +470,7 @@ export function HistoryTab({
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {items.map((tx) => {
-                  const meta = CATEGORY_META[tx.category];
+                  const meta = getCategoryMeta(tx.category);
                   const isEditing = editingId === tx.id && editDraft !== null;
 
                   if (isEditing && editDraft) {
@@ -508,7 +510,7 @@ export function HistoryTab({
                             value={editDraft.category}
                             onChange={(e) => setEditDraft({ ...editDraft, category: e.target.value as Category })}
                           >
-                            {CATEGORIES.map((c) => (
+                            {budgetCategories.map((c) => (
                               <option key={c} value={c}>
                                 {c}
                               </option>

@@ -1,4 +1,4 @@
-import { CATEGORIES } from '../constants';
+import { getAllBudgetCategories } from '../constants';
 import type {
   BudgetAlert,
   CashflowSummary,
@@ -53,7 +53,9 @@ export function evaluateBudgetAlerts(
   now: Date = new Date(),
   locale: SpeechLocale = 'hi-IN',
 ): BudgetAlert[] {
-  const targetCategories = onlyCategories ? Array.from(new Set(onlyCategories)) : [...CATEGORIES];
+  const targetCategories = onlyCategories
+    ? Array.from(new Set(onlyCategories))
+    : getAllBudgetCategories(budgets);
   const alerts: BudgetAlert[] = [];
   const msgs = getLocaleMessages(locale);
 
@@ -142,6 +144,18 @@ export function answerFinancialQuery(
   if (queryType === 'category_budget' && category) {
     const limit = budgets[category] ?? 0;
     const spent = getMonthCategorySpend(transactions, category, now);
+    if (limit <= 0) {
+      return {
+        title: `${category} Budget Not Set`,
+        headlineValue: formatINR(0),
+        detailText: `No monthly limit set yet (${formatINR(spent)} spent this month).`,
+        spokenText:
+          locale === 'hi-IN'
+            ? `Aapka ${category} budget abhi 0 rupaye par set hai. Set karne ke liye bolein, ${category} budget 3000 karo.`
+            : `${category} budget is currently 0 ${msgs.currencyWord}. Say ${category} budget 3000 to set it.`,
+        highlightCategory: category,
+      };
+    }
     const remaining = limit - spent;
     if (remaining >= 0) {
       return {
@@ -184,7 +198,8 @@ export function answerFinancialQuery(
   }
 
   // total_budget
-  const totalBudget = CATEGORIES.reduce((s, c) => s + (budgets[c] ?? 0), 0);
+  const allCategories = getAllBudgetCategories(budgets);
+  const totalBudget = allCategories.reduce((s, c) => s + (budgets[c] ?? 0), 0);
   const totalSpent = getMonthTotalSpend(transactions, now);
   const remaining = Math.max(0, totalBudget - totalSpent);
   return {

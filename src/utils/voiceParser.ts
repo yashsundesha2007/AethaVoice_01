@@ -522,6 +522,13 @@ const DEVANAGARI_WORD_MAP: Record<string, string> = {
   'स्विच': 'switch',
   'स्पीक': 'speak',
   'सेलेक्ट': 'select',
+  'कैटेगरी': 'category',
+  'नया': 'new',
+  'नई': 'new',
+  'नए': 'new',
+  'एजुकेशन': 'education',
+  'ट्रैवल': 'travel',
+  'फिटनेस': 'fitness',
 };
 
 const GUJARATI_WORD_MAP: Record<string, string> = {
@@ -1062,6 +1069,85 @@ function detectCategoryMention(text: string): Category | undefined {
   return undefined;
 }
 
+const BUDGET_COMMAND_NOISE = new Set([
+  'set',
+  'add',
+  'create',
+  'new',
+  'naya',
+  'nayi',
+  'naye',
+  'budget',
+  'budgets',
+  'category',
+  'categories',
+  'limit',
+  'total',
+  'monthly',
+  'month',
+  'my',
+  'mera',
+  'meri',
+  'ka',
+  'ke',
+  'ki',
+  'ko',
+  'me',
+  'mein',
+  'pe',
+  'par',
+  'to',
+  'for',
+  'of',
+  'as',
+  'in',
+  'on',
+  'a',
+  'an',
+  'the',
+  'rupaye',
+  'rupees',
+  'rupee',
+  'rs',
+  'inr',
+  'karo',
+  'kardo',
+  'kar',
+  'rakho',
+  'jodo',
+  'banao',
+  'daalo',
+  'kholo',
+  'open',
+  'dikhao',
+  'show',
+  'dekho',
+  'batao',
+  'tell',
+  'check',
+  'please',
+  'all',
+  'sab',
+]);
+
+function extractBudgetCategoryCandidate(lower: string, allowCustom: boolean): Category | undefined {
+  const builtIn = detectCategoryMention(lower);
+  if (builtIn) return builtIn;
+  if (!allowCustom) return undefined;
+
+  const words = lower
+    .replace(/\d+/g, ' ')
+    .replace(/[?!.,;:()₹]/g, ' ')
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 2 && !BUDGET_COMMAND_NOISE.has(w) && !FILLER_WORDS.has(w));
+
+  if (words.length >= 1 && words.length <= 2) {
+    return toTitleCase(words.join(' '));
+  }
+  return undefined;
+}
+
 function extractItemAndAmount(segment: string, dateISO: string, index: number): PendingExpense | null {
   const words = segment
     .split(/\s+/)
@@ -1272,14 +1358,26 @@ export function parseVoiceInput(
     return { kind: 'change_language', locale: targetLocale, language };
   }
 
-  // Set category budget by voice: e.g. "Food budget 5000 karo", "Set Transport budget to 3000"
-  if (/\b(budget|limit)\b/.test(lower) && /\d+/.test(lower) && !/\b(kitna|bacha|remaining|how much|left|status)\b/.test(lower)) {
-    const budgetCat = detectCategoryMention(lower);
-    const amtMatch = lower.match(/\d+/);
-    if (budgetCat && amtMatch) {
-      const amount = Number(amtMatch[0]);
-      if (amount > 0) {
-        return { kind: 'set_budget', category: budgetCat, amount: Math.round(amount), language };
+  // Set budget or add custom budget category by voice:
+  // e.g. "Food budget 5000 karo", "Shopping budget 3000 karo", "Add budget category Education"
+  if (/\b(budget|limit|category)\b/.test(lower) && !/\b(kitna|bacha|remaining|how much|left|status|delete|hatao|remove)\b/.test(lower)) {
+    const hasAmount = /\d+/.test(lower);
+    const hasNewCategoryVerb = /\b(add|create|new|banao|jodo|daalo|set|karo|rakho)\b/.test(lower);
+    const isNavWord = /\b(kholo|open|dikhao|show|dekho|batao)\b/.test(lower);
+
+    if (hasAmount) {
+      const budgetCat = extractBudgetCategoryCandidate(lower, true);
+      const amtMatch = lower.match(/\d+/);
+      if (budgetCat && amtMatch) {
+        const amount = Number(amtMatch[0]);
+        if (amount >= 0) {
+          return { kind: 'set_budget', category: budgetCat, amount: Math.round(amount), language };
+        }
+      }
+    } else if (hasNewCategoryVerb && !isNavWord && /\bcategory\b/.test(lower)) {
+      const newCat = extractBudgetCategoryCandidate(lower, true);
+      if (newCat) {
+        return { kind: 'set_budget', category: newCat, amount: 0, isNewCategory: true, language };
       }
     }
   }

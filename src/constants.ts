@@ -1,4 +1,4 @@
-import type { Category, RecurringExpense, SpeechLocale } from './types';
+import type { BuiltInCategory, Category, RecurringExpense, SpeechLocale } from './types';
 
 export interface IndianSpeechLanguageOption {
   code: SpeechLocale;
@@ -18,7 +18,7 @@ export const INDIAN_SPEECH_LANGUAGES: readonly IndianSpeechLanguageOption[] = [
   { code: 'pa-IN', label: 'Punjabi (ਪੰਜਾਬੀ)' },
 ] as const;
 
-export const CATEGORIES: readonly Category[] = [
+export const CATEGORIES: readonly BuiltInCategory[] = [
   'Food',
   'Transport',
   'Medical',
@@ -36,7 +36,7 @@ export interface CategoryMeta {
   borderTint: string;
 }
 
-export const CATEGORY_META: Record<Category, CategoryMeta> = {
+export const CATEGORY_META: Record<BuiltInCategory, CategoryMeta> = {
   Food: {
     id: 'Food',
     label: 'Food',
@@ -87,7 +87,16 @@ export const CATEGORY_META: Record<Category, CategoryMeta> = {
   },
 };
 
-export const DEFAULT_BUDGETS: Record<Category, number> = {
+export const INITIAL_ZERO_BUDGETS: Record<BuiltInCategory, number> = {
+  Food: 0,
+  Transport: 0,
+  Medical: 0,
+  Bills: 0,
+  Groceries: 0,
+  Others: 0,
+};
+
+export const DEFAULT_BUDGETS: Record<BuiltInCategory, number> = {
   Food: 4000,
   Transport: 2000,
   Medical: 2500,
@@ -95,6 +104,33 @@ export const DEFAULT_BUDGETS: Record<Category, number> = {
   Groceries: 4000,
   Others: 2000,
 };
+
+export function getCategoryMeta(category: Category): CategoryMeta {
+  if (category in CATEGORY_META) {
+    return CATEGORY_META[category as BuiltInCategory];
+  }
+  return {
+    id: category,
+    label: category,
+    hindiLabel: 'Custom Budget',
+    color: '#F5C451',
+    bgTint: 'rgba(245, 196, 81, 0.14)',
+    borderTint: 'rgba(245, 196, 81, 0.45)',
+  };
+}
+
+export function getAllBudgetCategories(budgets: Record<string, number>): Category[] {
+  const seen = new Set<string>(CATEGORIES);
+  const custom: Category[] = [];
+  for (const key of Object.keys(budgets)) {
+    const trimmed = key.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      custom.push(trimmed);
+    }
+  }
+  return [...CATEGORIES, ...custom];
+}
 
 export const DEFAULT_RECURRING: RecurringExpense[] = [
   {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
-import { CATEGORIES, CATEGORY_META } from '../constants';
+import { getAllBudgetCategories, getCategoryMeta } from '../constants';
 import type { Category, SpeechLocale, Transaction } from '../types';
 import type { SpeechSegment } from '../hooks/useVoiceEngine';
 import { getMonthCategorySpend, getMonthTotalSpend } from '../utils/budgetAndQueries';
@@ -34,25 +34,26 @@ export function ReportsTab({
   const [activeSegmentId, setActiveSegmentId] = useState<string | null>(null);
   const lastHandledTriggerRef = useRef(0);
 
+  const allCategories = useMemo(() => getAllBudgetCategories(budgets), [budgets]);
   const monthTotal = useMemo(() => getMonthTotalSpend(transactions), [transactions]);
   const totalBudget = useMemo(
-    () => CATEGORIES.reduce((s, c) => s + (budgets[c] ?? 0), 0),
-    [budgets],
+    () => allCategories.reduce((s, c) => s + (budgets[c] ?? 0), 0),
+    [allCategories, budgets],
   );
   const remainingBudget = totalBudget - monthTotal;
 
   const categoryBreakdown = useMemo(() => {
-    const items = CATEGORIES.map((cat) => {
+    const items = allCategories.map((cat) => {
       const amount = getMonthCategorySpend(transactions, cat);
       return {
         category: cat,
         amount,
         percentage: monthTotal > 0 ? Math.round((amount / monthTotal) * 100) : 0,
-        meta: CATEGORY_META[cat],
+        meta: getCategoryMeta(cat),
       };
     }).sort((a, b) => b.amount - a.amount);
     return items;
-  }, [transactions, monthTotal]);
+  }, [allCategories, transactions, monthTotal]);
 
   const topCategory = useMemo(() => {
     const first = categoryBreakdown[0];

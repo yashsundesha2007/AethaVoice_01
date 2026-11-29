@@ -7,6 +7,7 @@ import { ReportsTab } from './components/ReportsTab';
 import { SettingsTab } from './components/SettingsTab';
 import { VoiceGuideBar } from './components/VoiceGuideBar';
 import { VoiceHomeTab } from './components/VoiceHomeTab';
+import { getAllBudgetCategories } from './constants';
 import { useVoiceEngine } from './hooks/useVoiceEngine';
 import type {
   CashflowSummary,
@@ -948,13 +949,22 @@ export function App() {
       if (parsed.kind === 'set_budget') {
         const locale = recognitionLangRef.current;
         const msgs = getLocaleMessages(locale);
+        const existingLimit = userDataRef.current.budgets[parsed.category] ?? 0;
+        const targetAmount = parsed.isNewCategory ? existingLimit : parsed.amount;
         setUserData((prev) => ({
           ...prev,
-          budgets: { ...prev.budgets, [parsed.category]: parsed.amount },
+          budgets: {
+            ...prev.budgets,
+            [parsed.category]: parsed.isNewCategory ? (prev.budgets[parsed.category] ?? 0) : parsed.amount,
+          },
         }));
+        setHighlightedBudgetCategory(parsed.category);
         setActiveTab('budgets');
-        const msg =
-          locale === 'hi-IN'
+        const msg = parsed.isNewCategory
+          ? locale === 'hi-IN'
+            ? `${parsed.category} budget category add ho gayi hai. Limit ${targetAmount} rupaye hai.`
+            : `${parsed.category} category added (${targetAmount} ${msgs.currencyWord}).`
+          : locale === 'hi-IN'
             ? `${parsed.category} budget ${parsed.amount} rupaye set ho gaya.`
             : `${parsed.category}: ${parsed.amount} ${msgs.currencyWord}. ${msgs.saved}`;
         setAssistantMessage(msg);
@@ -1619,6 +1629,7 @@ export function App() {
             recognitionLang={voice.recognitionLang}
             onChangeRecognitionLang={handleSelectLanguage}
             pendingItems={pendingItems}
+            budgetCategories={getAllBudgetCategories(userData.budgets)}
             queryAnswer={queryAnswer}
             onMicToggle={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
             onToggleMicMute={voice.toggleMicMute}
@@ -1646,6 +1657,7 @@ export function App() {
         {activeTab === 'history' && (
           <HistoryTab
             transactions={userData.transactions}
+            budgetCategories={getAllBudgetCategories(userData.budgets)}
             timeRange={historyTimeRange}
             selectedCategory={historyCategoryFilter}
             cashflowSummary={cashflowSummary}

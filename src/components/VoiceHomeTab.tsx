@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import {
   CATEGORIES,
-  CATEGORY_META,
+  getCategoryMeta,
   INDIAN_SPEECH_LANGUAGES,
   SAMPLE_VOICE_PHRASES,
 } from '../constants';
@@ -50,6 +50,7 @@ interface VoiceHomeTabProps {
   recognitionLang: SpeechLocale;
   onChangeRecognitionLang: (lang: SpeechLocale) => void;
   pendingItems: PendingExpense[];
+  budgetCategories?: readonly Category[];
   queryAnswer: QueryAnswer | null;
   onMicToggle: () => void;
   onToggleMicMute: () => void;
@@ -81,6 +82,7 @@ export function VoiceHomeTab({
   recognitionLang,
   onChangeRecognitionLang,
   pendingItems,
+  budgetCategories = CATEGORIES,
   queryAnswer,
   onMicToggle,
   onToggleMicMute,
@@ -476,7 +478,7 @@ export function VoiceHomeTab({
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {pendingItems.map((item) => {
-              const meta = CATEGORY_META[item.category];
+              const meta = getCategoryMeta(item.category);
               const isEditing = editingItemId === item.tempId;
               return (
                 <div
@@ -552,7 +554,10 @@ export function VoiceHomeTab({
                       value={item.category}
                       onChange={(e) => onUpdatePendingItem(item.tempId, { category: e.target.value as Category })}
                     >
-                      {CATEGORIES.map((cat) => (
+                      {(budgetCategories.includes(item.category)
+                        ? budgetCategories
+                        : [...budgetCategories, item.category]
+                      ).map((cat) => (
                         <option key={cat} value={cat}>
                           {cat}
                         </option>
