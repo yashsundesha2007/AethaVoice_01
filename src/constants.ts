@@ -120,6 +120,25 @@ export function getCategoryMeta(category: Category): CategoryMeta {
 }
 
 export function getAllBudgetCategories(budgets: Record<string, number>): Category[] {
+  const ordered: Category[] = [];
+  const seen = new Set<string>();
+  for (const cat of CATEGORIES) {
+    if (Object.prototype.hasOwnProperty.call(budgets, cat)) {
+      ordered.push(cat);
+      seen.add(cat);
+    }
+  }
+  for (const key of Object.keys(budgets)) {
+    const trimmed = key.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      ordered.push(trimmed);
+    }
+  }
+  return ordered;
+}
+
+export function getAllExpenseCategories(budgets: Record<string, number>): Category[] {
   const seen = new Set<string>(CATEGORIES);
   const custom: Category[] = [];
   for (const key of Object.keys(budgets)) {

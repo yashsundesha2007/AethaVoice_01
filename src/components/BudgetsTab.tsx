@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { AlertTriangle, Minus, Plus, PlusCircle, Repeat, Save, Zap } from 'lucide-react';
-import { getAllBudgetCategories, getCategoryMeta } from '../constants';
+import { AlertTriangle, Minus, Plus, PlusCircle, Repeat, Save, Trash2, Zap } from 'lucide-react';
+import { CATEGORIES, getAllBudgetCategories, getCategoryMeta } from '../constants';
 import type { Category, QueryAnswer, RecurringExpense, SpeechLocale, Transaction } from '../types';
 import { getMonthCategorySpend } from '../utils/budgetAndQueries';
 import { formatINR } from '../utils/dateUtils';
@@ -15,6 +15,7 @@ interface BudgetsTabProps {
   budgetAnswer?: QueryAnswer | null;
   onClearAnswer?: () => void;
   onUpdateBudget: (category: Category, newLimit: number) => void;
+  onRemoveBudgetCategory: (category: Category) => void;
   onLogRecurring: (item: RecurringExpense) => void;
   onAddRecurring: (item: Omit<RecurringExpense, 'id'>) => void;
 }
@@ -28,6 +29,7 @@ export function BudgetsTab({
   budgetAnswer,
   onClearAnswer,
   onUpdateBudget,
+  onRemoveBudgetCategory,
   onLogRecurring,
   onAddRecurring,
 }: BudgetsTabProps) {
@@ -145,7 +147,7 @@ export function BudgetsTab({
               Set Budget &amp; Category (Manual or Voice)
             </div>
             <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-              Voice tip: &ldquo;Food budget 5000 karo&rdquo; or &ldquo;Add Shopping budget 3000&rdquo;
+              Voice: &ldquo;Food budget 5000 karo&rdquo;, &ldquo;Add Shopping budget 3000&rdquo;, or &ldquo;Remove Shopping category&rdquo;
             </div>
           </div>
 
@@ -175,7 +177,7 @@ export function BudgetsTab({
                   }
                 }}
               >
-                {allCategories.map((c) => (
+                {Array.from(new Set([...allCategories, ...CATEGORIES])).map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -285,23 +287,42 @@ export function BudgetsTab({
                       {meta.hindiLabel}
                     </div>
                   </div>
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      padding: '4px 12px',
-                      borderRadius: '999px',
-                      background: 'var(--bg-subtle)',
-                      border: `2px solid ${statusColor}`,
-                      color: statusColor,
-                      fontWeight: 800,
-                      fontSize: '16px',
-                    }}
-                  >
-                    {(isExceeded || isWarning) && <AlertTriangle size={18} aria-hidden="true" />}
-                    {pct}%
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '4px 12px',
+                        borderRadius: '999px',
+                        background: 'var(--bg-subtle)',
+                        border: `2px solid ${statusColor}`,
+                        color: statusColor,
+                        fontWeight: 800,
+                        fontSize: '16px',
+                      }}
+                    >
+                      {(isExceeded || isWarning) && <AlertTriangle size={18} aria-hidden="true" />}
+                      {pct}%
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ minHeight: '38px', minWidth: '38px', padding: '6px 10px' }}
+                      aria-label={`Remove ${cat} budget category`}
+                      title={`Remove ${cat} budget category`}
+                      onClick={() => {
+                        onRemoveBudgetCategory(cat);
+                        if (selectedBudgetCat === cat) {
+                          const nextCat = allCategories.find((c) => c !== cat) ?? '__custom__';
+                          setSelectedBudgetCat(nextCat);
+                        }
+                        setBudgetFormFeedback(`${cat} budget category removed.`);
+                      }}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Thick Progress Bar */}

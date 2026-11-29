@@ -26,7 +26,7 @@ import {
 } from './indianTransliterate';
 import { findEnglishSpeechMatch } from './i18n';
 import type { Transaction } from '../types';
-import { DEFAULT_BUDGETS } from '../constants';
+import { DEFAULT_BUDGETS, getAllBudgetCategories } from '../constants';
 
 const FIXED_NOW = new Date(2026, 10, 25, 11, 0, 0); // 2026-11-25
 
@@ -811,5 +811,33 @@ describe('budgetAndQueries', () => {
     expect(totalAns.detailText).toContain('₹2,000');
     const customAlerts = evaluateBudgetAlerts(customTx, withCustomBudgets, undefined, FIXED_NOW);
     expect(customAlerts.some((a) => a.category === 'Education' && a.level === 'warning')).toBe(true);
+  });
+
+  it('parses voice commands to remove budget categories without colliding with history deletion', () => {
+    expect(parseVoiceInput('Remove Shopping budget category')).toMatchObject({
+      kind: 'remove_budget_category',
+      category: 'Shopping',
+    });
+    expect(parseVoiceInput('Delete Education category')).toMatchObject({
+      kind: 'remove_budget_category',
+      category: 'Education',
+    });
+    expect(parseVoiceInput('Others budget hatao')).toMatchObject({
+      kind: 'remove_budget_category',
+      category: 'Others',
+    });
+    expect(parseVoiceInput('शॉपिंग बजट कैटेगरी हटाओ')).toMatchObject({
+      kind: 'remove_budget_category',
+      category: 'Shopping',
+    });
+    expect(parseVoiceInput('Aakhri kharch delete karo')).toMatchObject({
+      kind: 'delete_history_item',
+      target: 'last',
+    });
+
+    const trimmedBudgets = { ...DEFAULT_BUDGETS };
+    delete (trimmedBudgets as Record<string, number>).Others;
+    expect(getAllBudgetCategories(trimmedBudgets)).not.toContain('Others');
+    expect(getAllBudgetCategories(trimmedBudgets)).toContain('Food');
   });
 });

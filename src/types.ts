@@ -160,6 +160,11 @@ export type ParsedVoiceResult =
       language: DetectedLanguage;
     }
   | {
+      kind: 'remove_budget_category';
+      category: Category;
+      language: DetectedLanguage;
+    }
+  | {
       kind: 'log_recurring';
       keyword: string;
       language: DetectedLanguage;

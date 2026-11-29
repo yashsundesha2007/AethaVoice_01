@@ -7,7 +7,7 @@ import { ReportsTab } from './components/ReportsTab';
 import { SettingsTab } from './components/SettingsTab';
 import { VoiceGuideBar } from './components/VoiceGuideBar';
 import { VoiceHomeTab } from './components/VoiceHomeTab';
-import { getAllBudgetCategories } from './constants';
+import { getAllExpenseCategories } from './constants';
 import { useVoiceEngine } from './hooks/useVoiceEngine';
 import type {
   CashflowSummary,
@@ -972,6 +972,40 @@ export function App() {
         return;
       }
 
+      if (parsed.kind === 'remove_budget_category') {
+        const locale = recognitionLangRef.current;
+        const currentBudgets = userDataRef.current.budgets;
+        const matchedKey = Object.keys(currentBudgets).find(
+          (k) => k.toLowerCase() === parsed.category.toLowerCase(),
+        );
+        if (!matchedKey) {
+          const notFoundMsg =
+            locale === 'hi-IN'
+              ? `${parsed.category} budget category nahi mili.`
+              : `${parsed.category} budget category was not found.`;
+          setAssistantMessage(notFoundMsg);
+          voiceSpeakRef.current(notFoundMsg);
+          return;
+        }
+
+        setUserData((prev) => {
+          const nextBudgets = { ...prev.budgets };
+          delete nextBudgets[matchedKey];
+          return { ...prev, budgets: nextBudgets };
+        });
+        setHighlightedBudgetCategory((prev) =>
+          prev?.toLowerCase() === matchedKey.toLowerCase() ? null : prev,
+        );
+        setActiveTab('budgets');
+        const msg =
+          locale === 'hi-IN'
+            ? `${matchedKey} budget category hata di gayi hai.`
+            : `${matchedKey} budget category removed.`;
+        setAssistantMessage(msg);
+        voiceSpeakRef.current(msg);
+        return;
+      }
+
       if (parsed.kind === 'log_recurring') {
         const locale = recognitionLangRef.current;
         const msgs = getLocaleMessages(locale);
@@ -1629,7 +1663,7 @@ export function App() {
             recognitionLang={voice.recognitionLang}
             onChangeRecognitionLang={handleSelectLanguage}
             pendingItems={pendingItems}
-            budgetCategories={getAllBudgetCategories(userData.budgets)}
+            budgetCategories={getAllExpenseCategories(userData.budgets)}
             queryAnswer={queryAnswer}
             onMicToggle={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
             onToggleMicMute={voice.toggleMicMute}
@@ -1657,7 +1691,7 @@ export function App() {
         {activeTab === 'history' && (
           <HistoryTab
             transactions={userData.transactions}
-            budgetCategories={getAllBudgetCategories(userData.budgets)}
+            budgetCategories={getAllExpenseCategories(userData.budgets)}
             timeRange={historyTimeRange}
             selectedCategory={historyCategoryFilter}
             cashflowSummary={cashflowSummary}
@@ -1701,6 +1735,16 @@ export function App() {
                 budgets: { ...prev.budgets, [category]: newLimit },
               }))
             }
+            onRemoveBudgetCategory={(category: Category) => {
+              setUserData((prev) => {
+                const nextBudgets = { ...prev.budgets };
+                delete nextBudgets[category];
+                return { ...prev, budgets: nextBudgets };
+              });
+              if (highlightedBudgetCategory === category) {
+                setHighlightedBudgetCategory(null);
+              }
+            }}
             onLogRecurring={handleLogRecurring}
             onAddRecurring={(item) =>
               setUserData((prev) => ({

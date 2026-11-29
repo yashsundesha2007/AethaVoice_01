@@ -1,5 +1,5 @@
 import { DEFAULT_RECURRING, INITIAL_ZERO_BUDGETS } from '../constants';
-import type { Transaction, UserData, UserProfile } from '../types';
+import type { Category, Transaction, UserData, UserProfile } from '../types';
 import { getDateOffsetISO, toLocalDateString } from './dateUtils';
 
 const SESSION_KEY = 'arthavoice_session_v1';
@@ -407,9 +407,13 @@ export function loadUserData(userId: string): UserData {
       return initial;
     }
     const parsed = JSON.parse(raw) as Partial<UserData>;
+    const loadedBudgets: Record<Category, number> =
+      parsed.budgets && typeof parsed.budgets === 'object' && !Array.isArray(parsed.budgets)
+        ? ({ ...(parsed.budgets as Record<Category, number>) })
+        : { ...INITIAL_ZERO_BUDGETS };
     return {
       transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-      budgets: { ...INITIAL_ZERO_BUDGETS, ...(parsed.budgets || {}) },
+      budgets: loadedBudgets,
       recurring: Array.isArray(parsed.recurring)
         ? parsed.recurring
         : DEFAULT_RECURRING.map((r) => ({ ...r })),

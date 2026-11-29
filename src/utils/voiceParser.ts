@@ -1073,6 +1073,11 @@ const BUDGET_COMMAND_NOISE = new Set([
   'set',
   'add',
   'create',
+  'remove',
+  'delete',
+  'hatao',
+  'mita',
+  'mitao',
   'new',
   'naya',
   'nayi',
@@ -1402,6 +1407,18 @@ export function parseVoiceInput(
     const filterCat = detectCategoryMention(lower);
     if (filterCat) {
       return { kind: 'filter_history_category', category: filterCat, language };
+    }
+  }
+
+  // Remove a budget category by voice: e.g. "Remove Shopping budget category", "Delete Education category", "Others budget hatao"
+  if (
+    /\b(budget|category)\b/.test(lower) &&
+    /\b(delete|hatao|remove|mita|mitao)\b/.test(lower) &&
+    !/\b(entry|transaction|kharch|aakhri|akhri|last|recent)\b/.test(lower)
+  ) {
+    const removeCat = extractBudgetCategoryCandidate(lower, true);
+    if (removeCat) {
+      return { kind: 'remove_budget_category', category: removeCat, language };
     }
   }
 
