@@ -1,4 +1,22 @@
-import type { Category, RecurringExpense } from './types';
+import type { Category, RecurringExpense, SpeechLocale } from './types';
+
+export interface IndianSpeechLanguageOption {
+  code: SpeechLocale;
+  label: string;
+}
+
+export const INDIAN_SPEECH_LANGUAGES: readonly IndianSpeechLanguageOption[] = [
+  { code: 'hi-IN', label: 'Hindi / Hinglish (हिन्दी)' },
+  { code: 'en-IN', label: 'English (India)' },
+  { code: 'gu-IN', label: 'Gujarati (ગુજરાતી)' },
+  { code: 'mr-IN', label: 'Marathi (मराठी)' },
+  { code: 'ta-IN', label: 'Tamil (தமிழ்)' },
+  { code: 'te-IN', label: 'Telugu (తెలుగు)' },
+  { code: 'bn-IN', label: 'Bengali (বাংলা)' },
+  { code: 'kn-IN', label: 'Kannada (ಕನ್ನಡ)' },
+  { code: 'ml-IN', label: 'Malayalam (മലയാളം)' },
+  { code: 'pa-IN', label: 'Punjabi (ਪੰਜਾਬੀ)' },
+] as const;
 
 export const CATEGORIES: readonly Category[] = [
   'Food',

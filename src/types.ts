@@ -11,7 +11,26 @@ export type DetectedLanguage =
   | 'Hindi'
   | 'English'
   | 'Gujarati'
+  | 'Marathi'
+  | 'Tamil'
+  | 'Telugu'
+  | 'Bengali'
+  | 'Kannada'
+  | 'Malayalam'
+  | 'Punjabi'
   | 'Rajasthani';
+
+export type SpeechLocale =
+  | 'hi-IN'
+  | 'en-IN'
+  | 'gu-IN'
+  | 'mr-IN'
+  | 'ta-IN'
+  | 'te-IN'
+  | 'bn-IN'
+  | 'kn-IN'
+  | 'ml-IN'
+  | 'pa-IN';
 
 export type TabId = 'home' | 'history' | 'budgets' | 'reports' | 'settings';
 

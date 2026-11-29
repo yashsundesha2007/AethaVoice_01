@@ -8,18 +8,36 @@ import type {
 } from '../types';
 import { getDateOffsetISO, getTodayISO } from './dateUtils';
 
-const DEVANAGARI_DIGITS: Record<string, string> = {
-  '०': '0',
-  '१': '1',
-  '२': '2',
-  '३': '3',
-  '४': '4',
-  '५': '5',
-  '६': '6',
-  '७': '7',
-  '८': '8',
-  '९': '9',
-};
+// Unicode zero code points for Indian scripts (each has contiguous 0..9 digits)
+const INDIAN_DIGIT_BASES = [
+  0x0966, // Devanagari (Hindi / Marathi) ०-९
+  0x09e6, // Bengali ০-৯
+  0x0a66, // Gurmukhi (Punjabi) ੦-੯
+  0x0ae6, // Gujarati ૦-૯
+  0x0be6, // Tamil ௦-௯
+  0x0c66, // Telugu ౦-౯
+  0x0ce6, // Kannada ೦-೯
+  0x0d66, // Malayalam ൦-൯
+] as const;
+
+function convertIndianDigitsToAscii(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    let replaced = false;
+    for (const base of INDIAN_DIGIT_BASES) {
+      if (code >= base && code <= base + 9) {
+        out += String(code - base);
+        replaced = true;
+        break;
+      }
+    }
+    if (!replaced) {
+      out += text[i];
+    }
+  }
+  return out;
+}
 
 const FILLER_WORDS = new Set([
   'arre',
@@ -273,6 +291,44 @@ const DEVANAGARI_WORD_MAP: Record<string, string> = {
   'इन': 'in',
 };
 
+const GUJARATI_WORD_MAP: Record<string, string> = {
+  'આજે': 'aaj',
+  'કાલે': 'kal',
+  'શાક': 'shaak',
+  'શાકભાજી': 'sabzi',
+  'દૂધ': 'doodh',
+  'દવા': 'dawai',
+  'દવાઈ': 'dawai',
+  'ડૉક્ટર': 'doctor',
+  'ઓટો': 'auto',
+  'રિક્ષા': 'riksha',
+  'વીજળી': 'bijli',
+  'ભાડું': 'kiraya',
+  'ચા': 'chai',
+  'રોટલી': 'roti',
+  'જમવાનું': 'khana',
+  'પેટ્રોલ': 'petrol',
+  'રૂપિયા': 'rupaye',
+  'ખર્ચ': 'kharch',
+  'ખર્ચો': 'kharch',
+  'આપ્યા': 'diya',
+  'થયા': 'hua',
+  'અને': 'aur',
+  'હા': 'haan',
+  'ના': 'nahi',
+  'બજેટ': 'budget',
+  'હિસ્ટ્રી': 'history',
+  'રિપોર્ટ': 'report',
+  'ખોલો': 'kholo',
+  'બતાવો': 'dikhao',
+  'કેટલા': 'kitna',
+  'બાકી': 'bacha',
+  'બચ્યા': 'bacha',
+  'રદ': 'cancel',
+  'સેવ': 'save',
+  'કરો': 'karo',
+};
+
 const CATEGORY_KEYWORDS: Record<Category, string[]> = {
   Food: [
     'sabzi',
@@ -492,8 +548,29 @@ const STOP_ITEM_WORDS = new Set([
 ]);
 
 export function detectLanguage(rawText: string): DetectedLanguage {
+  if (/[\u0A80-\u0AFF]/.test(rawText)) {
+    return 'Gujarati';
+  }
+  if (/[\u0B80-\u0BFF]/.test(rawText)) {
+    return 'Tamil';
+  }
+  if (/[\u0C00-\u0C7F]/.test(rawText)) {
+    return 'Telugu';
+  }
+  if (/[\u0980-\u09FF]/.test(rawText)) {
+    return 'Bengali';
+  }
+  if (/[\u0C80-\u0CFF]/.test(rawText)) {
+    return 'Kannada';
+  }
+  if (/[\u0D00-\u0D7F]/.test(rawText)) {
+    return 'Malayalam';
+  }
+  if (/[\u0A00-\u0A7F]/.test(rawText)) {
+    return 'Punjabi';
+  }
   if (/[\u0900-\u097F]/.test(rawText)) {
-    return 'Hindi';
+    return /\b(आणि|किती|झाला|खर्च|पैसे|बचत)\b/.test(rawText) ? 'Marathi' : 'Hindi';
   }
   const lower = rawText.toLowerCase();
   if (/\b(shaak|ketla|aaje|rokda|na|che|chhe)\b/.test(lower)) {
@@ -513,17 +590,16 @@ export function detectLanguage(rawText: string): DetectedLanguage {
 }
 
 function normalizeScriptAndDigits(input: string): string {
-  let text = input.replace(/[०-९]/g, (d) => DEVANAGARI_DIGITS[d] ?? d);
+  let text = convertIndianDigitsToAscii(input);
   text = text.replace(/₹/g, ' ');
 
-  // Replace known Devanagari tokens
-  if (/[\u0900-\u097F]/.test(text)) {
+  // Replace known Devanagari / Gujarati tokens into unified phonetic words
+  if (/[\u0900-\u097F\u0A80-\u0AFF]/.test(text)) {
     text = text
       .split(/\s+/)
       .map((tok) => {
         const clean = tok.replace(/[।,?!.]/g, '');
-        const mapped = DEVANAGARI_WORD_MAP[clean];
-        return mapped ? mapped : tok;
+        return DEVANAGARI_WORD_MAP[clean] ?? GUJARATI_WORD_MAP[clean] ?? tok;
       })
       .join(' ');
   }

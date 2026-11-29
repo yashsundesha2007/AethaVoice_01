@@ -67,6 +67,24 @@ describe('parseVoiceInput', () => {
     }
   });
 
+  it('parses Gujarati script and multi-script Indian digits accurately', () => {
+    const gujarati = parseVoiceInput('શાક ૧૨૦ અને દૂધ ૬૦', { now: FIXED_NOW });
+    expect(gujarati.kind).toBe('expenses');
+    if (gujarati.kind === 'expenses') {
+      expect(gujarati.language).toBe('Gujarati');
+      expect(gujarati.items.map((i) => i.amount)).toEqual([120, 60]);
+      expect(gujarati.items[0].category).toBe('Food');
+      expect(gujarati.items[1].category).toBe('Groceries');
+    }
+
+    const bengaliDigits = parseVoiceInput('Tea ১৫০', { now: FIXED_NOW });
+    expect(bengaliDigits.kind).toBe('expenses');
+    if (bengaliDigits.kind === 'expenses') {
+      expect(bengaliDigits.language).toBe('Bengali');
+      expect(bengaliDigits.items[0].amount).toBe(150);
+    }
+  });
+
   it('handles confirmation loop yes, cancel, and item-specific correction', () => {
     const yes = parseVoiceInput('Haan save kar do', { awaitingConfirmation: true });
     expect(yes.kind).toBe('confirm_yes');

@@ -4,6 +4,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Globe,
   KeyRound,
   LogOut,
   Mail,
@@ -16,7 +17,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { UserData, UserProfile } from '../types';
+import { INDIAN_SPEECH_LANGUAGES } from '../constants';
+import type { SpeechLocale, UserData, UserProfile } from '../types';
 
 interface SettingsTabProps {
   profile: UserProfile;
@@ -24,11 +26,11 @@ interface SettingsTabProps {
   voiceGuideEnabled: boolean;
   isMicMuted: boolean;
   isAssistantMuted: boolean;
-  recognitionLang: 'hi-IN' | 'en-IN';
+  recognitionLang: SpeechLocale;
   onToggleVoiceGuide: () => void;
   onToggleMicMute: () => void;
   onToggleAssistantMute: () => void;
-  onChangeRecognitionLang: (lang: 'hi-IN' | 'en-IN') => void;
+  onChangeRecognitionLang: (lang: SpeechLocale) => void;
   onUpdateProfile: (updates: {
     name: string;
     email?: string;
@@ -511,14 +513,38 @@ export function SettingsTab({
               {isMicMuted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
               {isMicMuted ? 'Unmute Mic' : 'Mute Mic'}
             </button>
+          </div>
 
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => onChangeRecognitionLang(recognitionLang === 'hi-IN' ? 'en-IN' : 'hi-IN')}
+          <div
+            style={{
+              padding: '14px',
+              borderRadius: '14px',
+              background: 'var(--bg-subtle)',
+              border: '1px solid var(--border-color)',
+            }}
+          >
+            <label
+              htmlFor="settings-speech-lang"
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '6px' }}
             >
-              Speech Language: {recognitionLang === 'hi-IN' ? 'India (Hindi/Hinglish)' : 'India (English)'}
-            </button>
+              <Globe size={20} color="#38BDF8" aria-hidden="true" />
+              Mic &amp; Voice Language (Multiple Indian Languages)
+            </label>
+            <div style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: 600, marginBottom: '10px' }}>
+              Sets Chrome speech recognition accent &amp; assistant voice for your preferred Indian language.
+            </div>
+            <select
+              id="settings-speech-lang"
+              className="input-lg"
+              value={recognitionLang}
+              onChange={(e) => onChangeRecognitionLang(e.target.value as SpeechLocale)}
+            >
+              {INDIAN_SPEECH_LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.label} ({lang.code})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div

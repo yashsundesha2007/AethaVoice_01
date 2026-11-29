@@ -16,6 +16,7 @@ import type {
   PendingExpense,
   QueryAnswer,
   RecurringExpense,
+  SpeechLocale,
   TabId,
   Transaction,
   UserData,
@@ -213,7 +214,7 @@ export function App() {
   }, []);
 
   const voiceSpeakRef = useRef<
-    (text: string, opts?: { listenAfter?: boolean; listenLang?: 'hi-IN' | 'en-IN' }) => void
+    (text: string, opts?: { listenAfter?: boolean; listenLang?: SpeechLocale }) => void
   >(() => {});
   const voiceStopSpeakRef = useRef<() => void>(() => {});
 

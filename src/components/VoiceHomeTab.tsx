@@ -14,13 +14,19 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { CATEGORIES, CATEGORY_META, SAMPLE_VOICE_PHRASES } from '../constants';
+import {
+  CATEGORIES,
+  CATEGORY_META,
+  INDIAN_SPEECH_LANGUAGES,
+  SAMPLE_VOICE_PHRASES,
+} from '../constants';
 import type {
   BudgetAlert,
   Category,
   DetectedLanguage,
   PendingExpense,
   QueryAnswer,
+  SpeechLocale,
 } from '../types';
 import { formatINR } from '../utils/dateUtils';
 
@@ -40,8 +46,8 @@ interface VoiceHomeTabProps {
   noiseLevel: 'quiet' | 'moderate' | 'loud';
   micError: string | null;
   waveformBars: number[];
-  recognitionLang: 'hi-IN' | 'en-IN';
-  onChangeRecognitionLang: (lang: 'hi-IN' | 'en-IN') => void;
+  recognitionLang: SpeechLocale;
+  onChangeRecognitionLang: (lang: SpeechLocale) => void;
   pendingItems: PendingExpense[];
   queryAnswer: QueryAnswer | null;
   onMicToggle: () => void;
@@ -201,30 +207,49 @@ export function VoiceHomeTab({
               borderRadius: '999px',
               background: 'var(--bg-subtle)',
               border: '1px solid var(--border-color)',
-              fontSize: '16px',
+              fontSize: '15px',
               fontWeight: 700,
             }}
           >
-            Auto-Detect: Hindi • Hinglish • English • Regional
+            Auto-Detect: 10+ Indian Languages &bull; Hinglish
           </span>
-          <button
-            type="button"
-            onClick={() => onChangeRecognitionLang(recognitionLang === 'hi-IN' ? 'en-IN' : 'hi-IN')}
+          <label
             style={{
-              padding: '6px 14px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '4px 12px',
               borderRadius: '999px',
               background: 'var(--bg-subtle)',
               border: '2px solid var(--emerald)',
               color: 'var(--emerald-dark)',
-              fontSize: '16px',
+              fontSize: '15px',
               fontWeight: 700,
-              cursor: 'pointer',
-              minHeight: '40px',
+              minHeight: '42px',
             }}
-            title="Switch primary speech recognizer accent"
           >
-            Mic Accent: {recognitionLang === 'hi-IN' ? 'India (Hindi/Hinglish)' : 'India (English)'}
-          </button>
+            <span>Mic Language:</span>
+            <select
+              aria-label="Mic Speech Language"
+              value={recognitionLang}
+              onChange={(e) => onChangeRecognitionLang(e.target.value as SpeechLocale)}
+              style={{
+                background: 'transparent',
+                color: 'var(--text-primary)',
+                border: 'none',
+                fontWeight: 800,
+                fontSize: '15px',
+                cursor: 'pointer',
+                outline: 'none',
+              }}
+            >
+              {INDIAN_SPEECH_LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code} style={{ background: '#0D1624', color: '#F8FAFC' }}>
+                  {lang.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         <button

@@ -1,4 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { INDIAN_SPEECH_LANGUAGES } from '../constants';
+import type { SpeechLocale } from '../types';
+
+const LANG_STORAGE_KEY = 'arthavoice_lang_v1';
+
+function loadSavedSpeechLocale(): SpeechLocale {
+  try {
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
+    if (saved && INDIAN_SPEECH_LANGUAGES.some((item) => item.code === saved)) {
+      return saved as SpeechLocale;
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return 'hi-IN';
+}
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -65,9 +81,18 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   const [waveformBars, setWaveformBars] = useState<number[]>(DEFAULT_BARS);
   const [micError, setMicError] = useState<string | null>(null);
   const [noiseLevel, setNoiseLevel] = useState<'quiet' | 'moderate' | 'loud'>('quiet');
-  const [recognitionLang, setRecognitionLang] = useState<'hi-IN' | 'en-IN'>('hi-IN');
+  const [recognitionLang, setRecognitionLangState] = useState<SpeechLocale>(() => loadSavedSpeechLocale());
   const [isMicMuted, setIsMicMuted] = useState(false);
   const [isAssistantMuted, setIsAssistantMuted] = useState(false);
+
+  const setRecognitionLang = useCallback((lang: SpeechLocale) => {
+    setRecognitionLangState(lang);
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -80,7 +105,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   const isMicMutedRef = useRef(false);
   const isAssistantMutedRef = useRef(false);
   const pendingAutoplaySpeechRef = useRef<string | null>(null);
-  const lastLangOverrideRef = useRef<'hi-IN' | 'en-IN' | undefined>(undefined);
+  const lastLangOverrideRef = useRef<SpeechLocale | undefined>(undefined);
 
   const onFinalRef = useRef(onFinalTranscript);
   const onLowClarityRef = useRef(onLowClarity);
@@ -202,7 +227,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     }
   }, []);
 
-  const startListening = useCallback((langOverride?: 'hi-IN' | 'en-IN') => {
+  const startListening = useCallback((langOverride?: SpeechLocale) => {
     if (isMicMutedRef.current) {
       return;
     }
@@ -303,19 +328,23 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     if (!ttsSupported) return null;
     const voices = window.speechSynthesis.getVoices();
     if (!voices.length) return null;
+    const preferredCode = recognitionLang.toLowerCase();
+    const preferredPrefix = preferredCode.split('-')[0];
     return (
+      voices.find((v) => v.lang.toLowerCase() === preferredCode) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(preferredPrefix)) ||
       voices.find((v) => v.lang.toLowerCase() === 'hi-in') ||
       voices.find((v) => v.lang.toLowerCase() === 'en-in') ||
       voices.find((v) => v.lang.toLowerCase().startsWith('hi')) ||
       voices.find((v) => v.lang.toLowerCase().startsWith('en')) ||
       voices[0]
     );
-  }, [ttsSupported]);
+  }, [recognitionLang, ttsSupported]);
 
   const speak = useCallback(
     (
       text: string,
-      options?: { listenAfter?: boolean; listenLang?: 'hi-IN' | 'en-IN'; onDone?: () => void },
+      options?: { listenAfter?: boolean; listenLang?: SpeechLocale; onDone?: () => void },
     ) => {
       if (isAssistantMutedRef.current) {
         options?.onDone?.();
