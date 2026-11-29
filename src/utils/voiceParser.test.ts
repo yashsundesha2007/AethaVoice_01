@@ -6,6 +6,7 @@ import {
 } from './budgetAndQueries';
 import {
   normalizeNumberWords,
+  normalizeSpokenEmail,
   parseLoginVoiceCommand,
   parseVoiceInput,
 } from './voiceParser';
@@ -72,6 +73,12 @@ describe('parseVoiceInput', () => {
 
     const cancel = parseVoiceInput('Radd karo', { awaitingConfirmation: true });
     expect(cancel.kind).toBe('confirm_cancel');
+
+    const repeat = parseVoiceInput('Nahi', { awaitingConfirmation: true });
+    expect(repeat.kind).toBe('confirm_repeat');
+
+    const repeatEn = parseVoiceInput('No', { awaitingConfirmation: true });
+    expect(repeatEn.kind).toBe('confirm_repeat');
   });
 
   it('parses navigation and report narration commands', () => {
@@ -81,6 +88,16 @@ describe('parseVoiceInput', () => {
       kind: 'navigate',
       tab: 'reports',
       readReport: true,
+    });
+    expect(parseVoiceInput('Report batao')).toMatchObject({
+      kind: 'navigate',
+      tab: 'reports',
+      readReport: true,
+    });
+    expect(parseVoiceInput('Food budget batao')).toMatchObject({
+      kind: 'query',
+      queryType: 'category_budget',
+      category: 'Food',
     });
   });
 
@@ -201,9 +218,9 @@ describe('parseVoiceInput', () => {
       }),
     ).toEqual({ kind: 'unclear' });
 
-    // Step 3: When mobile + PIN are entered, asks and accepts user name
+    // Step 3: When mobile + PIN are entered, handles complicated Indian names cleanly
     expect(
-      parseLoginVoiceCommand('Mera naam Ramesh hai', {
+      parseLoginVoiceCommand('Namaste ji mera naam Harshvardhan Venkataraman hai', {
         hasMobile: true,
         hasPin: true,
         hasName: false,
@@ -212,7 +229,19 @@ describe('parseVoiceInput', () => {
       }),
     ).toEqual({
       kind: 'name',
-      name: 'Ramesh',
+      name: 'Harshvardhan Venkataraman',
+    });
+    expect(
+      parseLoginVoiceCommand('S. K. Subramaniyam', {
+        hasMobile: true,
+        hasPin: true,
+        hasName: false,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({
+      kind: 'name',
+      name: 'S. K. Subramaniyam',
     });
     expect(
       parseLoginVoiceCommand('1234', {
@@ -224,7 +253,21 @@ describe('parseVoiceInput', () => {
       }),
     ).toEqual({ kind: 'unclear' });
 
-    // Step 4: When name is entered, asks and accepts spoken or typed email
+    // Step 4: When name is entered, handles spoken emails, commas, and domain typos
+    expect(normalizeSpokenEmail('sureshkumar2007@gmial,com')).toBe('sureshkumar2007@gmail.com');
+    expect(normalizeSpokenEmail('suresh underscore kumar at gamil comma com')).toBe('suresh_kumar@gmail.com');
+    expect(
+      parseLoginVoiceCommand('sureshkumar2007@gmial,com', {
+        hasMobile: true,
+        hasPin: true,
+        hasName: true,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({
+      kind: 'email',
+      email: 'sureshkumar2007@gmail.com',
+    });
     expect(
       parseLoginVoiceCommand('yash at gmail dot com', {
         hasMobile: true,

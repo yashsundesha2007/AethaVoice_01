@@ -30,7 +30,7 @@ interface VoiceHomeTabProps {
   activeAlerts: BudgetAlert[];
   isListening: boolean;
   isSpeaking: boolean;
-  isMuted: boolean;
+  isMicMuted: boolean;
   speechSupported: boolean;
   interimTranscript: string;
   lastTranscript: string;
@@ -60,7 +60,7 @@ export function VoiceHomeTab({
   activeAlerts,
   isListening,
   isSpeaking,
-  isMuted,
+  isMicMuted,
   speechSupported,
   interimTranscript,
   lastTranscript,
@@ -231,7 +231,7 @@ export function VoiceHomeTab({
           type="button"
           className={`mic-hero-btn ${isListening ? 'listening' : ''}`}
           style={
-            isMuted
+            isMicMuted
               ? {
                   background: '#64748B',
                   boxShadow: '0 0 0 6px rgba(100, 116, 139, 0.2), var(--shadow-md)',
@@ -239,11 +239,11 @@ export function VoiceHomeTab({
               : undefined
           }
           onClick={onMicToggle}
-          disabled={isMuted}
-          aria-label={isMuted ? 'Microphone is muted' : isListening ? 'Stop listening' : 'Tap to speak expense'}
+          disabled={isMicMuted}
+          aria-label={isMicMuted ? 'Microphone is muted' : isListening ? 'Stop listening' : 'Tap to speak expense'}
           aria-pressed={isListening}
         >
-          {isMuted || isListening ? <MicOff size={48} aria-hidden="true" /> : <Mic size={48} aria-hidden="true" />}
+          {isMicMuted || isListening ? <MicOff size={48} aria-hidden="true" /> : <Mic size={48} aria-hidden="true" />}
         </button>
 
         {/* Live Audio Waveform */}
@@ -277,8 +277,8 @@ export function VoiceHomeTab({
         </div>
 
         <div>
-          <div style={{ fontSize: '22px', fontWeight: 800, color: isMuted ? 'var(--text-secondary)' : isListening ? 'var(--red)' : 'var(--text-primary)' }}>
-            {isMuted
+          <div style={{ fontSize: '22px', fontWeight: 800, color: isMicMuted ? 'var(--text-secondary)' : isListening ? 'var(--red)' : 'var(--text-primary)' }}>
+            {isMicMuted
               ? 'Mic Muted (Tap "Unmute Mic" above to speak)'
               : isListening
                 ? 'Sun raha hoon... Boliye (Listening...)'

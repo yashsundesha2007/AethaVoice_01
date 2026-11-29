@@ -79,6 +79,8 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   const sequenceCancelledRef = useRef(false);
   const isMicMutedRef = useRef(false);
   const isAssistantMutedRef = useRef(false);
+  const pendingAutoplaySpeechRef = useRef<string | null>(null);
+  const lastLangOverrideRef = useRef<'hi-IN' | 'en-IN' | undefined>(undefined);
 
   const onFinalRef = useRef(onFinalTranscript);
   const onLowClarityRef = useRef(onLowClarity);
@@ -200,10 +202,11 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     }
   }, []);
 
-  const startListening = useCallback(() => {
+  const startListening = useCallback((langOverride?: 'hi-IN' | 'en-IN') => {
     if (isMicMutedRef.current) {
       return;
     }
+    lastLangOverrideRef.current = langOverride;
     setMicError(null);
     stopSpeaking();
 
@@ -228,7 +231,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     setInterimTranscript('');
 
     const recognition = new Ctor();
-    recognition.lang = recognitionLang;
+    recognition.lang = langOverride ?? recognitionLang;
     recognition.continuous = false;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
@@ -310,7 +313,10 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   }, [ttsSupported]);
 
   const speak = useCallback(
-    (text: string, options?: { listenAfter?: boolean; onDone?: () => void }) => {
+    (
+      text: string,
+      options?: { listenAfter?: boolean; listenLang?: 'hi-IN' | 'en-IN'; onDone?: () => void },
+    ) => {
       if (isAssistantMutedRef.current) {
         options?.onDone?.();
         return;
@@ -318,7 +324,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       if (!ttsSupported || !text.trim()) {
         options?.onDone?.();
         if (options?.listenAfter && speechSupported && !isMicMutedRef.current) {
-          startListening();
+          startListening(options.listenLang ?? lastLangOverrideRef.current);
         }
         return;
       }
@@ -364,13 +370,23 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
           speechSupported
         ) {
           setTimeout(() => {
-            if (!isMicMutedRef.current && !isAssistantMutedRef.current) startListening();
+            if (!isMicMutedRef.current && !isAssistantMutedRef.current) {
+              startListening(options.listenLang ?? lastLangOverrideRef.current);
+            }
           }, 220);
         }
       };
 
-      utterance.onend = finish;
-      utterance.onerror = finish;
+      utterance.onend = () => {
+        pendingAutoplaySpeechRef.current = null;
+        finish();
+      };
+      utterance.onerror = (ev) => {
+        if (ev.error === 'not-allowed' && !isAssistantMutedRef.current) {
+          pendingAutoplaySpeechRef.current = text;
+        }
+        finish();
+      };
       window.speechSynthesis.speak(utterance);
 
       // Safety fallback in case browser TTS doesn't fire onend in headless environments
@@ -475,11 +491,34 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       const next = !prev;
       isAssistantMutedRef.current = next;
       if (next) {
+        pendingAutoplaySpeechRef.current = null;
         stopSpeaking();
       }
       return next;
     });
   }, [stopSpeaking]);
+
+  // Retry blocked autoplay greeting on first user interaction unless muted
+  useEffect(() => {
+    const resumeAutoplayGreeting = (ev: Event) => {
+      const pending = pendingAutoplaySpeechRef.current;
+      if (!pending || isAssistantMutedRef.current) return;
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest('button[data-mute-assistant="true"]')) {
+        pendingAutoplaySpeechRef.current = null;
+        return;
+      }
+      pendingAutoplaySpeechRef.current = null;
+      speak(pending);
+    };
+
+    window.addEventListener('pointerdown', resumeAutoplayGreeting, { passive: true });
+    window.addEventListener('keydown', resumeAutoplayGreeting, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', resumeAutoplayGreeting);
+      window.removeEventListener('keydown', resumeAutoplayGreeting);
+    };
+  }, [speak]);
 
   useEffect(() => {
     return () => {

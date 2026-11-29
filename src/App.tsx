@@ -66,6 +66,8 @@ export function App() {
   const [autoReadTrigger, setAutoReadTrigger] = useState(0);
   const [historyTimeRange, setHistoryTimeRange] = useState<HistoryTimeRange>({ kind: 'all' });
   const [historyCategoryFilter, setHistoryCategoryFilter] = useState<Category | 'All'>('All');
+  const [highlightedBudgetCategory, setHighlightedBudgetCategory] = useState<Category | null>(null);
+  const [budgetQueryAnswer, setBudgetQueryAnswer] = useState<QueryAnswer | null>(null);
   const [voiceGuideEnabled, setVoiceGuideEnabled] = useState(true);
   const [pendingDeleteTx, setPendingDeleteTx] = useState<Transaction | null>(null);
 
@@ -179,7 +181,9 @@ export function App() {
     voiceSpeakRef.current('Maaf kijiye, awaaz saaf nahi aayi. Kripya phir se bolein.');
   }, []);
 
-  const voiceSpeakRef = useRef<(text: string, opts?: { listenAfter?: boolean }) => void>(() => {});
+  const voiceSpeakRef = useRef<
+    (text: string, opts?: { listenAfter?: boolean; listenLang?: 'hi-IN' | 'en-IN' }) => void
+  >(() => {});
   const voiceStopSpeakRef = useRef<() => void>(() => {});
 
   const commitPendingExpenses = useCallback((itemsToSave: PendingExpense[], rawTranscript?: string) => {
@@ -245,28 +249,34 @@ export function App() {
   }, []);
 
   const issueOtpForLogin = useCallback(
-    async (mobile: string, pin: string, name: string, email: string) => {
+    async (mobile: string, pin: string, name: string, email: string, fromVoice = false) => {
       const credCheck = verifyMobilePinCredentials(mobile, pin);
       if (!credCheck.ok) {
         setLoginError(credCheck.error);
-        setLoginVoiceFeedback(credCheck.error);
-        voiceSpeakRef.current(credCheck.error, { listenAfter: true });
+        if (fromVoice) {
+          setLoginVoiceFeedback(credCheck.error);
+          voiceSpeakRef.current(credCheck.error, { listenAfter: true });
+        }
         return false;
       }
       const cleanName = name.trim();
       if (cleanName.length < 2) {
         const msg = 'Kripya apna naam dalein (Please enter your name).';
         setLoginError(msg);
-        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askName);
-        voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askName, { listenAfter: true });
+        if (fromVoice) {
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askName);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askName, { listenAfter: true });
+        }
         return false;
       }
       const cleanEmail = email.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
         const msg = 'Kripya sahi email address dalein (Enter a valid email address).';
         setLoginError(msg);
-        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askEmail);
-        voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askEmail, { listenAfter: true });
+        if (fromVoice) {
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askEmail);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askEmail, { listenAfter: true });
+        }
         return false;
       }
 
@@ -279,14 +289,18 @@ export function App() {
           const errMsg = res.error || 'Email OTP nahi bheja ja saka.';
           setLoginError(errMsg);
           setLoginVoiceFeedback(errMsg);
-          voiceSpeakRef.current('Email OTP bhejne mein samasya aayi. Kripya email aur settings jaanchein.');
+          if (fromVoice) {
+            voiceSpeakRef.current('Email OTP bhejne mein samasya aayi. Kripya email aur settings jaanchein.');
+          }
           return false;
         }
         setOtpSent(true);
         setLoginOtpInput('');
         const otpSpeech = buildOtpSentSpeech(cleanName, cleanEmail);
         setLoginVoiceFeedback(otpSpeech);
-        voiceSpeakRef.current(otpSpeech, { listenAfter: true });
+        if (fromVoice) {
+          voiceSpeakRef.current(otpSpeech, { listenAfter: true });
+        }
         return true;
       } finally {
         setOtpSending(false);
@@ -296,14 +310,16 @@ export function App() {
   );
 
   const handleVerifyOtpAndLogin = useCallback(
-    async (overrideOtp?: string) => {
+    async (overrideOtp?: string, fromVoice = false) => {
       const st = loginStateRef.current;
       const candidate = (overrideOtp ?? st.otpInput).replace(/\D/g, '');
       if (candidate.length !== 6 || !st.otpSent) {
         setLoginOtpInput('');
         setLoginError('Kripya email mein aaya 6-digit OTP dalein.');
-        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.repeatOtp);
-        voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.repeatOtp, { listenAfter: true });
+        if (fromVoice) {
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.repeatOtp);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.repeatOtp, { listenAfter: true });
+        }
         return;
       }
 
@@ -314,8 +330,10 @@ export function App() {
         if (!verifyRes.ok) {
           setLoginOtpInput('');
           setLoginError(verifyRes.error || 'Galat ya expired OTP hai.');
-          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.wrongOtp);
-          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.wrongOtp, { listenAfter: true });
+          if (fromVoice) {
+            setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.wrongOtp);
+            voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.wrongOtp, { listenAfter: true });
+          }
           return;
         }
 
@@ -323,11 +341,11 @@ export function App() {
         if (res.ok) {
           setOtpSent(false);
           setLoginOtpInput('');
-          handleLoginSuccess(res.profile, true);
+          handleLoginSuccess(res.profile, fromVoice);
         } else {
           setLoginError(res.error);
           setLoginVoiceFeedback(res.error);
-          voiceSpeakRef.current(res.error);
+          if (fromVoice) voiceSpeakRef.current(res.error);
         }
       } finally {
         setOtpVerifying(false);
@@ -388,12 +406,12 @@ export function App() {
         setLoginPin(intent.pin);
         if (!hasName) {
           setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askName);
-          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askName, { listenAfter: true });
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askName, { listenAfter: true, listenLang: 'en-IN' });
         } else if (!hasEmail) {
           setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askEmail);
-          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askEmail, { listenAfter: true });
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askEmail, { listenAfter: true, listenLang: 'en-IN' });
         } else {
-          void issueOtpForLogin(mobile, intent.pin, name, email);
+          void issueOtpForLogin(mobile, intent.pin, name, email, true);
         }
         return;
       }
@@ -402,10 +420,11 @@ export function App() {
         setLoginError(null);
         setLoginName(intent.name);
         if (hasEmail) {
-          void issueOtpForLogin(mobile, pin, intent.name, email);
+          void issueOtpForLogin(mobile, pin, intent.name, email, true);
         } else {
-          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askEmail);
-          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askEmail, { listenAfter: true });
+          const msg = `Aapka naam ${intent.name} darj ho gaya. Ab apna email address bolein.`;
+          setLoginVoiceFeedback(msg);
+          voiceSpeakRef.current(msg, { listenAfter: true, listenLang: 'en-IN' });
         }
         return;
       }
@@ -413,18 +432,18 @@ export function App() {
       if (intent.kind === 'email') {
         setLoginError(null);
         setLoginEmail(intent.email);
-        void issueOtpForLogin(mobile, pin, name, intent.email);
+        void issueOtpForLogin(mobile, pin, name, intent.email, true);
         return;
       }
 
       if (intent.kind === 'resend_otp') {
-        void issueOtpForLogin(mobile, pin, name, email);
+        void issueOtpForLogin(mobile, pin, name, email, true);
         return;
       }
 
       if (intent.kind === 'otp') {
         setLoginOtpInput(intent.otp);
-        void handleVerifyOtpAndLogin(intent.otp);
+        void handleVerifyOtpAndLogin(intent.otp, true);
         return;
       }
 
@@ -478,7 +497,7 @@ export function App() {
           voiceSpeakRef.current(msg);
           return;
         }
-        if (parsed.kind === 'confirm_cancel') {
+        if (parsed.kind === 'confirm_cancel' || parsed.kind === 'confirm_repeat') {
           setPendingDeleteTx(null);
           const msg = 'Theek hai, entry surakshit hai.';
           setAssistantMessage(msg);
@@ -617,6 +636,13 @@ export function App() {
         return;
       }
 
+      if (parsed.kind === 'confirm_repeat') {
+        const msg = 'Theek hai, kripya apne shabd dobara bolein.';
+        setAssistantMessage(msg);
+        voiceSpeakRef.current(msg, { listenAfter: true });
+        return;
+      }
+
       if (parsed.kind === 'confirm_correction') {
         const current = pendingRef.current;
         if (current.length === 0) return;
@@ -652,6 +678,7 @@ export function App() {
         setQueryAnswer(null);
         const summary = computeTimeRangeCashflow(userDataRef.current.transactions, parsed.timeRange);
         setHistoryTimeRange(parsed.timeRange);
+        setHistoryCategoryFilter('All');
         setActiveTab('history');
         setAssistantMessage(summary.spokenText);
         voiceSpeakRef.current(summary.spokenText);
@@ -659,6 +686,8 @@ export function App() {
       }
 
       if (parsed.kind === 'navigate') {
+        setHighlightedBudgetCategory(null);
+        setBudgetQueryAnswer(null);
         setActiveTab(parsed.tab);
         if (parsed.tab === 'reports' && parsed.readReport) {
           setAssistantMessage('Report khol diya aur suna raha hoon.');
@@ -683,6 +712,30 @@ export function App() {
         );
         setQueryAnswer(ans);
         setAssistantMessage(ans.spokenText);
+
+        // Redirect user automatically to the relevant screen (History, Budgets, or Reports)
+        if (parsed.queryType === 'category_budget' || parsed.queryType === 'total_budget') {
+          setHighlightedBudgetCategory(parsed.category ?? null);
+          setBudgetQueryAnswer(ans);
+          setActiveTab('budgets');
+        } else if (parsed.queryType === 'today') {
+          setHistoryTimeRange({ kind: 'today' });
+          setHistoryCategoryFilter('All');
+          setActiveTab('history');
+        } else if (parsed.queryType === 'week') {
+          setHistoryTimeRange({ kind: 'this_week' });
+          setHistoryCategoryFilter('All');
+          setActiveTab('history');
+        } else if (parsed.queryType === 'month') {
+          setHistoryTimeRange({ kind: 'this_month' });
+          setHistoryCategoryFilter('All');
+          setActiveTab('history');
+        } else if (parsed.queryType === 'category_spend') {
+          setHistoryTimeRange({ kind: 'this_month' });
+          setHistoryCategoryFilter(parsed.category ?? 'All');
+          setActiveTab('history');
+        }
+
         voiceSpeakRef.current(ans.spokenText);
         return;
       }
@@ -708,6 +761,24 @@ export function App() {
     voiceSpeakRef.current = voice.speak;
     voiceStopSpeakRef.current = voice.stopSpeaking;
   }, [voice.speak, voice.stopSpeaking]);
+
+  // Automatically greet user when opening the tab
+  const didGreetOnMountRef = useRef(false);
+  useEffect(() => {
+    if (didGreetOnMountRef.current) return;
+    didGreetOnMountRef.current = true;
+    const timer = window.setTimeout(() => {
+      if (!profileRef.current) {
+        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askMobile);
+        voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askMobile);
+      } else if (voiceGuideRef.current) {
+        const greeting = `Namaste ${profileRef.current.name}! ${getTabGuidePrompt(activeTabRef.current).spokenGuide}`;
+        setAssistantMessage(greeting);
+        voiceSpeakRef.current(greeting);
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const handleLogRecurring = (item: RecurringExpense) => {
     const newTx: Transaction = {
@@ -761,7 +832,8 @@ export function App() {
         error={loginError}
         isListening={voice.isListening}
         isSpeaking={voice.isSpeaking}
-        isMuted={voice.isMuted}
+        isMicMuted={voice.isMicMuted}
+        isAssistantMuted={voice.isAssistantMuted}
         interimTranscript={voice.interimTranscript}
         voiceFeedback={loginVoiceFeedback}
         waveformBars={voice.waveformBars}
@@ -771,8 +843,20 @@ export function App() {
         onChangeEmail={setLoginEmail}
         onChangeOtpInput={setLoginOtpInput}
         onClearError={() => setLoginError(null)}
-        onMicToggle={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
-        onToggleMute={voice.toggleMute}
+        onMicToggle={() => {
+          if (voice.isListening) {
+            voice.stopListening();
+          } else {
+            const needEn =
+              loginMobile.length === 10 &&
+              loginPin.length === 4 &&
+              !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(loginEmail.trim()) &&
+              !otpSent;
+            voice.startListening(needEn ? 'en-IN' : 'hi-IN');
+          }
+        }}
+        onToggleMicMute={voice.toggleMicMute}
+        onToggleAssistantMute={voice.toggleAssistantMute}
         onPauseMic={() => {
           if (voice.isListening) voice.stopListening();
           if (voice.isSpeaking) voice.stopSpeaking();
@@ -938,13 +1022,15 @@ export function App() {
         }}
         isListening={voice.isListening}
         isSpeaking={voice.isSpeaking}
-        isMuted={voice.isMuted}
+        isMicMuted={voice.isMicMuted}
+        isAssistantMuted={voice.isAssistantMuted}
         interimTranscript={voice.interimTranscript}
         assistantMessage={assistantMessage}
         waveformBars={voice.waveformBars}
         pendingDeleteTx={pendingDeleteTx}
         onMicToggle={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
-        onToggleMute={voice.toggleMute}
+        onToggleMicMute={voice.toggleMicMute}
+        onToggleAssistantMute={voice.toggleAssistantMute}
         onStopSpeaking={voice.stopSpeaking}
         onSpeakGuide={() => {
           const guide = getTabGuidePrompt(activeTab);
@@ -973,7 +1059,7 @@ export function App() {
             activeAlerts={activeAlerts}
             isListening={voice.isListening}
             isSpeaking={voice.isSpeaking}
-            isMuted={voice.isMuted}
+            isMicMuted={voice.isMicMuted}
             speechSupported={voice.speechSupported}
             interimTranscript={voice.interimTranscript}
             lastTranscript={lastTranscript}
@@ -1040,6 +1126,12 @@ export function App() {
             transactions={userData.transactions}
             budgets={userData.budgets}
             recurring={userData.recurring}
+            highlightedCategory={highlightedBudgetCategory}
+            budgetAnswer={budgetQueryAnswer}
+            onClearAnswer={() => {
+              setHighlightedBudgetCategory(null);
+              setBudgetQueryAnswer(null);
+            }}
             onUpdateBudget={(category: Category, newLimit: number) =>
               setUserData((prev) => ({
                 ...prev,

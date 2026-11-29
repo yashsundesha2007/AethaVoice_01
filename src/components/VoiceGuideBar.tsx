@@ -10,13 +10,15 @@ interface VoiceGuideBarProps {
   onToggleVoiceGuide: () => void;
   isListening: boolean;
   isSpeaking: boolean;
-  isMuted: boolean;
+  isMicMuted: boolean;
+  isAssistantMuted: boolean;
   interimTranscript: string;
   assistantMessage: string;
   waveformBars: number[];
   pendingDeleteTx: Transaction | null;
   onMicToggle: () => void;
-  onToggleMute: () => void;
+  onToggleMicMute: () => void;
+  onToggleAssistantMute: () => void;
   onStopSpeaking: () => void;
   onSpeakGuide: () => void;
   onSubmitVoiceText: (text: string) => void;
@@ -30,13 +32,15 @@ export function VoiceGuideBar({
   onToggleVoiceGuide,
   isListening,
   isSpeaking,
-  isMuted,
+  isMicMuted,
+  isAssistantMuted,
   interimTranscript,
   assistantMessage,
   waveformBars,
   pendingDeleteTx,
   onMicToggle,
-  onToggleMute,
+  onToggleMicMute,
+  onToggleAssistantMute,
   onStopSpeaking,
   onSpeakGuide,
   onSubmitVoiceText,
@@ -91,9 +95,9 @@ export function VoiceGuideBar({
             {showFullControls && (
               <button
                 type="button"
-                onClick={isMuted ? onToggleMute : onMicToggle}
+                onClick={isMicMuted ? onToggleMicMute : onMicToggle}
                 aria-label={
-                  isMuted
+                  isMicMuted
                     ? 'Mic is muted. Tap to unmute.'
                     : isListening
                       ? 'Stop voice guide mic'
@@ -106,7 +110,7 @@ export function VoiceGuideBar({
                   minWidth: '68px',
                   borderRadius: '999px',
                   border: '3px solid #FFFFFF',
-                  background: isMuted ? '#64748B' : isListening ? 'var(--red)' : 'var(--emerald)',
+                  background: isMicMuted ? '#64748B' : isListening ? 'var(--red)' : 'var(--emerald)',
                   color: '#FFFFFF',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -115,7 +119,7 @@ export function VoiceGuideBar({
                   boxShadow: 'var(--shadow-md)',
                 }}
               >
-                {isMuted || isListening ? (
+                {isMicMuted || isListening ? (
                   <MicOff size={30} aria-hidden="true" />
                 ) : (
                   <Mic size={30} aria-hidden="true" />
@@ -128,21 +132,25 @@ export function VoiceGuideBar({
                 style={{
                   fontSize: '16px',
                   fontWeight: 800,
-                  color: isMuted ? 'var(--text-secondary)' : 'var(--emerald-dark)',
+                  color: isAssistantMuted ? 'var(--text-secondary)' : 'var(--emerald-dark)',
                 }}
               >
-                {isMuted
-                  ? 'Mic & Voice Muted (Quiet Mode)'
-                  : `Voice Guide ${voiceGuideEnabled ? 'ON (Chalu)' : 'OFF (Band)'}${isListening ? ' • Sun raha hoon...' : ''}`}
+                {isAssistantMuted
+                  ? 'Assistant Muted (Silent Mode)'
+                  : isMicMuted
+                    ? 'Mic Muted'
+                    : `Voice Guide ${voiceGuideEnabled ? 'ON (Chalu)' : 'OFF (Band)'}${isListening ? ' • Sun raha hoon...' : ''}`}
               </div>
               <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                {isMuted
-                  ? 'Voice & mic are muted. Tap "Unmute Mic" anytime to resume speaking.'
-                  : isListening && interimTranscript
-                    ? `"${interimTranscript}"`
-                    : showFullControls && assistantMessage
-                      ? assistantMessage
-                      : guide.shortHint}
+                {isAssistantMuted
+                  ? 'Assistant is muted and will not interrupt manual actions.'
+                  : isMicMuted
+                    ? 'Microphone is muted. Tap "Unmute Mic" to speak.'
+                    : isListening && interimTranscript
+                      ? `"${interimTranscript}"`
+                      : showFullControls && assistantMessage
+                        ? assistantMessage
+                        : guide.shortHint}
               </div>
             </div>
           </div>
@@ -150,20 +158,32 @@ export function VoiceGuideBar({
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"
-              className={`btn ${isMuted ? 'btn-primary' : 'btn-danger'}`}
-              style={{ minHeight: '44px', padding: '6px 12px', fontSize: '16px' }}
-              onClick={onToggleMute}
-              aria-pressed={isMuted}
+              data-mute-assistant="true"
+              className={`btn ${isAssistantMuted ? 'btn-primary' : 'btn-danger'}`}
+              style={{ minHeight: '44px', padding: '6px 12px', fontSize: '15px' }}
+              onClick={onToggleAssistantMute}
+              aria-pressed={isAssistantMuted}
+            >
+              {isAssistantMuted ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
+              {isAssistantMuted ? 'Unmute Assistant' : 'Mute Assistant'}
+            </button>
+
+            <button
+              type="button"
+              className={`btn ${isMicMuted ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ minHeight: '44px', padding: '6px 12px', fontSize: '15px' }}
+              onClick={onToggleMicMute}
+              aria-pressed={isMicMuted}
             >
               <MicOff size={18} aria-hidden="true" />
-              {isMuted ? 'Unmute Mic' : 'Mute Mic'}
+              {isMicMuted ? 'Unmute Mic' : 'Mute Mic'}
             </button>
 
             <button
               type="button"
               className="btn btn-secondary"
-              style={{ minHeight: '44px', padding: '6px 12px', fontSize: '16px' }}
-              disabled={isMuted}
+              style={{ minHeight: '44px', padding: '6px 12px', fontSize: '15px' }}
+              disabled={isAssistantMuted}
               onClick={onSpeakGuide}
             >
               <HelpCircle size={18} aria-hidden="true" />

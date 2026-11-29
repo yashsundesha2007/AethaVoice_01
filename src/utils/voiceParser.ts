@@ -257,6 +257,20 @@ const DEVANAGARI_WORD_MAP: Record<string, string> = {
   'सब': 'sab',
   'रोको': 'roko',
   'लॉगआउट': 'logout',
+  'मेरा': 'mera',
+  'नाम': 'naam',
+  'जी': 'ji',
+  'नमस्ते': 'namaste',
+  'मैं': 'main',
+  'हूँ': 'hoon',
+  'हूं': 'hoon',
+  'एट': 'at',
+  'ऐट': 'at',
+  'डॉट': 'dot',
+  'जीमेल': 'gmail',
+  'कॉम': 'com',
+  'याहू': 'yahoo',
+  'इन': 'in',
 };
 
 const CATEGORY_KEYWORDS: Record<Category, string[]> = {
@@ -831,6 +845,16 @@ export function parseVoiceInput(
       return { kind: 'confirm_cancel', language };
     }
 
+    // Bare "No" / "Nahi" / "Wrong" without a corrected amount -> ask user to repeat their words
+    if (
+      /^(no|noo+|nahi|nahin|na|galat|galat hai|wrong|not right|sahi nahi|sahi nahi hai|nope)$/.test(
+        lower,
+      ) ||
+      (/\b(no|nahi|nahin|galat|wrong)\b/.test(lower) && !/\d/.test(lower))
+    ) {
+      return { kind: 'confirm_repeat', language };
+    }
+
     // Correction pattern: "nahi sabzi 150 tha" or "no auto 80" or "sabzi 150 karo" or "nahi 150"
     if (/\b(nahi|nahin|no|galat|change|badlo|update|tha|karo)\b/.test(lower) && /\d/.test(lower)) {
       const cleanedCorr = lower
@@ -930,26 +954,10 @@ export function parseVoiceInput(
     return { kind: 'cashflow_history', timeRange: cashflowRange, language };
   }
 
-  // Navigation commands
-  const navTab: TabId | null = /\b(budget|budgets)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab)\b/.test(lower)
-    ? 'budgets'
-    : /\b(history|hisab|ledger|transactions)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab)\b/.test(lower)
-      ? 'history'
-      : /\b(report|reports|chart|charts)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|suna|read|tab)\b/.test(lower)
-        ? 'reports'
-        : /\b(home|wapas)\b/.test(lower) && /\b(kholo|open|jao|chalo|go)\b/.test(lower)
-          ? 'home'
-          : null;
-
-  if (navTab) {
-    const readReport = navTab === 'reports' && /\b(suna|sunao|read|bol|speak)\b/.test(lower);
-    return { kind: 'navigate', tab: navTab, readReport, language };
-  }
-
-  // Conversational financial queries
+  // Conversational financial queries (check before nav so "Food budget batao" highlights Food budget)
   const isQuestion =
     trimmed.includes('?') ||
-    /\b(kitna|kitni|kitne|how much|bacha|remaining|baki|left|total|status)\b/.test(lower);
+    /\b(kitna|kitni|kitne|how much|bacha|remaining|baki|left|total|status|batao|bata|tell|check)\b/.test(lower);
 
   if (isQuestion) {
     const category = detectCategoryMention(lower);
@@ -965,7 +973,7 @@ export function parseVoiceInput(
     if (/\b(aaj|today|aaje)\b/.test(lower)) {
       return { kind: 'query', queryType: 'today', language };
     }
-    if (/\b(mahina|mahine|month|monthly)\b/.test(lower)) {
+    if (/\b(mahina|mahine|month|monthly)\b/.test(lower) && !/\b(report|reports|chart|charts)\b/.test(lower)) {
       return { kind: 'query', queryType: 'month', language };
     }
     if (/\b(budget|bacha|remaining|left)\b/.test(lower)) {
@@ -974,6 +982,22 @@ export function parseVoiceInput(
     if (/\b(kharch|spend|spent|hua|hisab)\b/.test(lower)) {
       return { kind: 'query', queryType: 'week', language };
     }
+  }
+
+  // Navigation commands (also handles "Report batao", "Report suna do", "Budget dikhao", "History")
+  const navTab: TabId | null = /\b(budget|budgets)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab|check)\b/.test(lower)
+    ? 'budgets'
+    : /\b(history|hisab|ledger|transactions)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab|batao)\b/.test(lower)
+      ? 'history'
+      : /\b(report|reports|chart|charts)\b/.test(lower)
+        ? 'reports'
+        : /\b(home|wapas)\b/.test(lower) && /\b(kholo|open|jao|chalo|go)\b/.test(lower)
+          ? 'home'
+          : null;
+
+  if (navTab) {
+    const readReport = navTab === 'reports' && /\b(suna|sunao|read|bol|speak|batao)\b/.test(lower);
+    return { kind: 'navigate', tab: navTab, readReport, language };
   }
 
   // Expense extraction
@@ -1046,20 +1070,134 @@ export type LoginVoiceIntent =
   | { kind: 'help' }
   | { kind: 'unclear' };
 
-function normalizeSpokenEmail(raw: string): string | null {
-  const cleaned = raw
+const EMAIL_DOMAIN_FIXES: Record<string, string> = {
+  gmial: 'gmail',
+  gamil: 'gmail',
+  gmal: 'gmail',
+  gmaill: 'gmail',
+  gmai: 'gmail',
+  gmailo: 'gmail',
+  'g-mail': 'gmail',
+  jimail: 'gmail',
+  geemail: 'gmail',
+  gemail: 'gmail',
+  yaho: 'yahoo',
+  yhoo: 'yahoo',
+  yaahoo: 'yahoo',
+  yahho: 'yahoo',
+  hotmial: 'hotmail',
+  hotmal: 'hotmail',
+  hotmaill: 'hotmail',
+  outlok: 'outlook',
+  outllok: 'outlook',
+  autlook: 'outlook',
+  redifmail: 'rediffmail',
+  rediffmal: 'rediffmail',
+  icluod: 'icloud',
+  icoud: 'icloud',
+};
+
+const EMAIL_DIGIT_WORDS: Record<string, string> = {
+  zero: '0',
+  oh: '0',
+  one: '1',
+  ek: '1',
+  two: '2',
+  do: '2',
+  three: '3',
+  teen: '3',
+  four: '4',
+  char: '4',
+  five: '5',
+  paanch: '5',
+  panch: '5',
+  six: '6',
+  chhe: '6',
+  seven: '7',
+  saat: '7',
+  eight: '8',
+  aath: '8',
+  nine: '9',
+  nau: '9',
+};
+
+export function normalizeSpokenEmail(raw: string): string | null {
+  let cleaned = normalizeScriptAndDigits(raw)
     .trim()
     .toLowerCase()
-    .replace(/^(?:mera email|my email is|email is|email)\s+/i, '')
-    .replace(/\s+(?:hai|he)$/i, '')
+    .replace(/^(?:mera email|my email is|email id is|email is|email id|email|id)\s+/i, '')
+    .replace(/\s+(?:hai|he|hain)$/i, '')
     .replace(/\b(?:at the rate of|at the rate|at)\b/g, '@')
-    .replace(/\bdot\b/g, '.')
+    .replace(/\b(?:underscore|under score)\b/g, '_')
+    .replace(/\b(?:hyphen|dash)\b/g, '-')
+    .replace(/\b(?:dot|point|comma)\b/g, '.')
+    .replace(/,/g, '.');
+
+  cleaned = cleaned
+    .split(/\s+/)
+    .map((tok) => EMAIL_DIGIT_WORDS[tok] ?? tok)
+    .join('')
     .replace(/\s+/g, '');
 
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleaned)) {
-    return cleaned;
+  // If speech missed '@' right before a known provider domain, insert it
+  if (!cleaned.includes('@')) {
+    cleaned = cleaned.replace(
+      /(gmail|gamil|gmial|yahoo|yaho|hotmail|outlook|rediffmail|icloud|protonmail)\./,
+      '@$1.',
+    );
+  }
+
+  const atParts = cleaned.split('@');
+  if (atParts.length !== 2 || !atParts[0] || !atParts[1]) {
+    return null;
+  }
+
+  const localPart = atParts[0].replace(/[^a-z0-9._+-]/g, '');
+  let domainPart = atParts[1].replace(/[^a-z0-9.-]/g, '').replace(/\.{2,}/g, '.');
+
+  // Fix common Indian speech-to-text domain typos (e.g. gmial.com -> gmail.com)
+  const domainSegments = domainPart.split('.');
+  if (domainSegments[0] && EMAIL_DOMAIN_FIXES[domainSegments[0]]) {
+    domainSegments[0] = EMAIL_DOMAIN_FIXES[domainSegments[0]];
+  }
+  // Fix common TLD typos (e.g. .con -> .com, .comm -> .com)
+  const lastIdx = domainSegments.length - 1;
+  if (domainSegments[lastIdx] === 'con' || domainSegments[lastIdx] === 'comm' || domainSegments[lastIdx] === 'cmo') {
+    domainSegments[lastIdx] = 'com';
+  }
+  domainPart = domainSegments.join('.');
+
+  const candidate = `${localPart}@${domainPart}`;
+  if (/^[a-z0-9._+-]+@[a-z0-9-]+(?:\.[a-z0-9-]{2,})+$/.test(candidate)) {
+    return candidate;
   }
   return null;
+}
+
+const NAME_PREFIX_REGEX =
+  /^(?:namaste|hello|hi|arre|arey|umm|uhh|haan|haanji|ji|mera|meri|shubh|naam|my|name|is|i|am|im|i'm|this|side|myself|main|call|me)\b[\s,:-]*/i;
+const NAME_SUFFIX_REGEX =
+  /[\s,]+(?:hai|he|hain|hoon|hu|ji|bol raha hoon|bol rahi hoon|speaking)$/i;
+
+function extractIndianName(raw: string): string | null {
+  let text = normalizeScriptAndDigits(raw)
+    .replace(/[0-9?!,।;:"'()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Repeatedly strip polite intro phrases ("Namaste ji mera naam Harshvardhan hai")
+  let prev = '';
+  while (text && text !== prev) {
+    prev = text;
+    text = text.replace(NAME_PREFIX_REGEX, '').trim();
+    text = text.replace(NAME_SUFFIX_REGEX, '').trim();
+  }
+
+  // Clean trailing dots except initials like "S. K. Verma"
+  text = text.replace(/\.+$/, '').trim();
+  if (text.length < 2) return null;
+
+  return toTitleCase(text);
 }
 
 export function parseLoginVoiceCommand(
@@ -1101,26 +1239,21 @@ export function parseLoginVoiceCommand(
     return { kind: 'unclear' };
   }
 
-  // Step 3: User Name
+  // Step 3: User Name (handles complicated Indian names & multi-word polite intros)
   if (!context.hasName) {
     if (digitsOnly.length > 0 && trimmed.replace(/\d/g, '').trim().length < 2) {
       return { kind: 'unclear' };
     }
-    const stripped = trimmed
-      .replace(/^(?:arre|arey|umm|haan|ji|mera naam|my name is|i am|this is|name is|naam)\s+/i, '')
-      .replace(/\s+(?:hai|he|hoon|hu)$/i, '')
-      .replace(/[0-9?!.,]/g, '')
-      .trim();
-
-    if (stripped.length >= 2) {
-      return { kind: 'name', name: toTitleCase(stripped) };
+    const extracted = extractIndianName(trimmed);
+    if (extracted) {
+      return { kind: 'name', name: extracted };
     }
     return { kind: 'unclear' };
   }
 
-  // Step 4: Email Address (supports spoken "yash at gmail dot com")
+  // Step 4: Email Address (handles spoken "at"/"dot", commas like @gmial,com, and domain typos)
   if (!context.hasEmail) {
-    const email = normalizeSpokenEmail(trimmed);
+    const email = normalizeSpokenEmail(normalizedScript);
     if (email) {
       return { kind: 'email', email };
     }

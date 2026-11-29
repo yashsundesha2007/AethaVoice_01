@@ -104,6 +104,10 @@ export type ParsedVoiceResult =
       language: DetectedLanguage;
     }
   | {
+      kind: 'confirm_repeat';
+      language: DetectedLanguage;
+    }
+  | {
       kind: 'confirm_correction';
       itemName?: string;
       amount?: number;

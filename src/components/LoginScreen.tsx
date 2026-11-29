@@ -29,7 +29,8 @@ interface LoginScreenProps {
   error: string | null;
   isListening: boolean;
   isSpeaking: boolean;
-  isMuted: boolean;
+  isMicMuted: boolean;
+  isAssistantMuted: boolean;
   interimTranscript: string;
   voiceFeedback: string;
   waveformBars: number[];
@@ -40,7 +41,8 @@ interface LoginScreenProps {
   onChangeOtpInput: (val: string) => void;
   onClearError: () => void;
   onMicToggle: () => void;
-  onToggleMute: () => void;
+  onToggleMicMute: () => void;
+  onToggleAssistantMute: () => void;
   onPauseMic: () => void;
   onSpeakPrompt: (text: string, listenAfter?: boolean) => void;
   onSubmitVoiceLoginText: (text: string) => void;
@@ -62,7 +64,8 @@ export function LoginScreen({
   error,
   isListening,
   isSpeaking,
-  isMuted,
+  isMicMuted,
+  isAssistantMuted,
   interimTranscript,
   voiceFeedback,
   waveformBars,
@@ -73,7 +76,8 @@ export function LoginScreen({
   onChangeOtpInput,
   onClearError,
   onMicToggle,
-  onToggleMute,
+  onToggleMicMute,
+  onToggleAssistantMute,
   onPauseMic,
   onSpeakPrompt,
   onSubmitVoiceLoginText,
@@ -216,16 +220,16 @@ export function LoginScreen({
           aria-label="Voice Guided Login"
           style={{
             marginBottom: '16px',
-            borderColor: isMuted ? 'var(--border-color)' : 'var(--emerald)',
-            background: isMuted ? 'var(--bg-subtle)' : 'var(--emerald-light)',
+            borderColor: isMicMuted && isAssistantMuted ? 'var(--border-color)' : 'var(--emerald)',
+            background: isMicMuted && isAssistantMuted ? 'var(--bg-subtle)' : 'var(--emerald-light)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
             <button
               type="button"
-              onClick={isMuted ? onToggleMute : onMicToggle}
+              onClick={isMicMuted ? onToggleMicMute : onMicToggle}
               aria-label={
-                isMuted
+                isMicMuted
                   ? 'Microphone is muted. Tap to unmute.'
                   : isListening
                     ? 'Stop voice login mic'
@@ -238,7 +242,7 @@ export function LoginScreen({
                 minWidth: '78px',
                 borderRadius: '999px',
                 border: '3px solid #FFFFFF',
-                background: isMuted ? '#64748B' : isListening ? 'var(--red)' : 'var(--emerald)',
+                background: isMicMuted ? '#64748B' : isListening ? 'var(--red)' : 'var(--emerald)',
                 color: '#FFFFFF',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -247,7 +251,7 @@ export function LoginScreen({
                 boxShadow: 'var(--shadow-md)',
               }}
             >
-              {isMuted || isListening ? (
+              {isMicMuted || isListening ? (
                 <MicOff size={34} aria-hidden="true" />
               ) : (
                 <Mic size={34} aria-hidden="true" />
@@ -259,23 +263,29 @@ export function LoginScreen({
                 style={{
                   fontSize: '20px',
                   fontWeight: 800,
-                  color: isMuted ? 'var(--text-secondary)' : 'var(--emerald-dark)',
+                  color: isMicMuted && isAssistantMuted ? 'var(--text-secondary)' : 'var(--emerald-dark)',
                 }}
               >
-                {isMuted
-                  ? 'Mic & Voice Muted (Quiet Typing Mode)'
-                  : isListening
-                    ? 'Sun raha hoon... Boliye'
-                    : 'Voice Guide Login (Bolkar Login Karein)'}
+                {isAssistantMuted && isMicMuted
+                  ? 'Assistant & Mic Muted (Manual Mode)'
+                  : isAssistantMuted
+                    ? 'Assistant Muted (Silent Mode)'
+                    : isMicMuted
+                      ? 'Mic Muted'
+                      : isListening
+                        ? 'Sun raha hoon... Boliye'
+                        : 'Voice Guide Login (Bolkar Login Karein)'}
               </div>
               <div style={{ fontSize: '16px', fontWeight: 600, marginTop: '4px' }}>
-                {isMuted
-                  ? 'Enter your details below peacefully. Tap Unmute anytime to use voice.'
-                  : isListening && interimTranscript
-                    ? `"${interimTranscript}"`
-                    : voiceFeedback || stepDisplayHint}
+                {isAssistantMuted
+                  ? 'Assistant will not speak or interrupt while you enter details manually.'
+                  : isMicMuted
+                    ? 'Mic is muted. Enter details manually below or tap Unmute Mic.'
+                    : isListening && interimTranscript
+                      ? `"${interimTranscript}"`
+                      : voiceFeedback || stepDisplayHint}
               </div>
-              {isListening && !isMuted && (
+              {isListening && !isMicMuted && (
                 <div
                   aria-hidden="true"
                   style={{ display: 'flex', alignItems: 'center', gap: '4px', height: '24px', marginTop: '6px' }}
@@ -299,22 +309,33 @@ export function LoginScreen({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <button
                 type="button"
-                className={`btn ${isMuted ? 'btn-primary' : 'btn-danger'}`}
-                style={{ minHeight: '46px', padding: '6px 14px', fontSize: '16px' }}
-                onClick={onToggleMute}
-                aria-pressed={isMuted}
+                data-mute-assistant="true"
+                className={`btn ${isAssistantMuted ? 'btn-primary' : 'btn-danger'}`}
+                style={{ minHeight: '44px', padding: '6px 12px', fontSize: '15px' }}
+                onClick={onToggleAssistantMute}
+                aria-pressed={isAssistantMuted}
+              >
+                {isAssistantMuted ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
+                {isAssistantMuted ? 'Unmute Assistant' : 'Mute Assistant'}
+              </button>
+              <button
+                type="button"
+                className={`btn ${isMicMuted ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ minHeight: '44px', padding: '6px 12px', fontSize: '15px' }}
+                onClick={onToggleMicMute}
+                aria-pressed={isMicMuted}
               >
                 <MicOff size={18} aria-hidden="true" />
-                {isMuted ? 'Unmute Mic' : 'Mute Mic'}
+                {isMicMuted ? 'Unmute Mic' : 'Mute Mic'}
               </button>
               <button
                 type="button"
                 className="btn btn-secondary"
-                style={{ minHeight: '46px', padding: '6px 14px', fontSize: '16px' }}
-                disabled={isSpeaking || isMuted}
-                onClick={() => onSpeakPrompt(currentStepPrompt, true)}
+                style={{ minHeight: '44px', padding: '6px 12px', fontSize: '15px' }}
+                disabled={isSpeaking || isAssistantMuted}
+                onClick={() => onSpeakPrompt(currentStepPrompt, !isMicMuted)}
               >
-                <Volume2 size={20} aria-hidden="true" />
+                <Volume2 size={18} aria-hidden="true" />
                 Guide Suno
               </button>
             </div>

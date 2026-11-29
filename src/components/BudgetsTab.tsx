@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, Minus, Plus, PlusCircle, Repeat, Zap } from 'lucide-react';
 import { CATEGORIES, CATEGORY_META } from '../constants';
-import type { Category, RecurringExpense, Transaction } from '../types';
+import type { Category, QueryAnswer, RecurringExpense, Transaction } from '../types';
 import { getMonthCategorySpend } from '../utils/budgetAndQueries';
 import { formatINR } from '../utils/dateUtils';
 
@@ -9,6 +9,9 @@ interface BudgetsTabProps {
   transactions: Transaction[];
   budgets: Record<Category, number>;
   recurring: RecurringExpense[];
+  highlightedCategory?: Category | null;
+  budgetAnswer?: QueryAnswer | null;
+  onClearAnswer?: () => void;
   onUpdateBudget: (category: Category, newLimit: number) => void;
   onLogRecurring: (item: RecurringExpense) => void;
   onAddRecurring: (item: Omit<RecurringExpense, 'id'>) => void;
@@ -18,6 +21,9 @@ export function BudgetsTab({
   transactions,
   budgets,
   recurring,
+  highlightedCategory,
+  budgetAnswer,
+  onClearAnswer,
   onUpdateBudget,
   onLogRecurring,
   onAddRecurring,
@@ -44,6 +50,42 @@ export function BudgetsTab({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+      {budgetAnswer && (
+        <section
+          className="card"
+          role="region"
+          aria-live="polite"
+          aria-label="Budget Query Answer"
+          style={{
+            borderColor: 'var(--emerald)',
+            borderWidth: '3px',
+            background: 'var(--emerald-light)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--emerald-dark)' }}>
+              {budgetAnswer.title}
+            </div>
+            <div className="currency-lg" style={{ marginTop: '4px' }}>
+              {budgetAnswer.headlineValue}
+            </div>
+            <div style={{ fontSize: '17px', fontWeight: 600, marginTop: '4px' }}>
+              {budgetAnswer.detailText}
+            </div>
+          </div>
+          {onClearAnswer && (
+            <button type="button" className="btn btn-secondary" style={{ minHeight: '46px' }} onClick={onClearAnswer}>
+              Close
+            </button>
+          )}
+        </section>
+      )}
+
       {/* Monthly Category Budgets */}
       <section aria-label="Monthly Category Budgets">
         <div style={{ marginBottom: '12px' }}>
@@ -72,9 +114,16 @@ export function BudgetsTab({
             const isExceeded = pct >= 100;
             const isWarning = !isExceeded && pct >= 80;
 
+            const isHighlighted = highlightedCategory === cat;
             const statusColor = isExceeded ? '#DC2626' : isWarning ? '#D97706' : '#059669';
             const cardBg = isExceeded ? '#FEF2F2' : isWarning ? '#FFFBEB' : '#FFFFFF';
-            const cardBorder = isExceeded ? '#DC2626' : isWarning ? '#D97706' : 'var(--border-color)';
+            const cardBorder = isExceeded
+              ? '#DC2626'
+              : isWarning
+                ? '#D97706'
+                : isHighlighted
+                  ? 'var(--emerald)'
+                  : 'var(--border-color)';
 
             return (
               <div
@@ -84,7 +133,8 @@ export function BudgetsTab({
                 style={{
                   background: cardBg,
                   borderColor: cardBorder,
-                  borderWidth: isExceeded || isWarning ? '3px' : '2px',
+                  borderWidth: isExceeded || isWarning || isHighlighted ? '3px' : '2px',
+                  boxShadow: isHighlighted ? '0 0 0 4px rgba(5, 150, 105, 0.2)' : undefined,
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '12px',
