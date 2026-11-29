@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   CheckCircle2,
-  Download,
   Eye,
   EyeOff,
   Globe,
@@ -128,27 +127,6 @@ export function SettingsTab({
     } else {
       setPinMsg({ kind: 'err', text: res.error });
     }
-  };
-
-  const handleDownloadBackup = () => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      profile: {
-        id: profile.id,
-        name: profile.name,
-        mobile: profile.mobile,
-        email: profile.email ?? null,
-        createdAt: profile.createdAt,
-      },
-      data: userData,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `arthavoice-backup-${profile.mobile}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   return (
@@ -565,11 +543,6 @@ export function SettingsTab({
               borderTop: '1px solid var(--border-color)',
             }}
           >
-            <button type="button" className="btn btn-secondary" onClick={handleDownloadBackup}>
-              <Download size={18} aria-hidden="true" />
-              Export My Data (JSON Backup)
-            </button>
-
             <button type="button" className="btn btn-danger" onClick={onLogout}>
               <LogOut size={18} aria-hidden="true" />
               Logout from Account
