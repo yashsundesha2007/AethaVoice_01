@@ -136,6 +136,11 @@ describe('parseVoiceInput', () => {
     expect(devanagariTts).toContain('एक सौ बीस');
     expect(devanagariTts).not.toMatch(/[A-Za-z]/);
     expect(convertHinglishToDevanagari('70 75 80 99')).toBe('सत्तर पचहत्तर अस्सी निन्यानवे');
+    const mixedHindiItem = convertHinglishToDevanagari(
+      'शॉपिंग, 2000 rupaye. Sahi hai? Haan ya Nahi bolein.',
+    );
+    expect(mixedHindiItem).toBe('शॉपिंग, दो हज़ार रुपये. सही है? हाँ या नहीं बोलें.');
+    expect(mixedHindiItem).not.toMatch(/[A-Za-z0-9]/);
 
     const englishFallbackTts = findEnglishSpeechMatch(sampleHinglish);
     expect(englishFallbackTts).toBe(

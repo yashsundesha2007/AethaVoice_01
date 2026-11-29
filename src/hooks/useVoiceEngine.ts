@@ -372,12 +372,12 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       const nativeVoice = getMatchedNativeVoice(activeList);
 
       if (nativeVoice) {
-        // For hi-IN native Hindi voice (e.g. Google हिन्दी), convert Hinglish Latin words
-        // into Devanagari so it speaks naturally instead of spelling unknown Latin words letter-by-letter.
+        // For hi-IN native Hindi voice (e.g. Google हिन्दी), convert any Latin/Hinglish tokens
+        // (even in mixed Devanagari+Hinglish sentences like "शॉपिंग, 2000 rupaye") into Devanagari
+        // so it never spells `R-U-P-A-Y-E` or `B-O-L-E-I-N` letter-by-letter.
+        const cleaned = rawText.replace(/\bcashflow\b/gi, 'cash flow');
         const speechText =
-          recognitionLang === 'hi-IN' && !hasIndicScript(rawText)
-            ? convertHinglishToDevanagari(rawText.replace(/\bcashflow\b/gi, 'cash flow'))
-            : rawText.replace(/\bcashflow\b/gi, 'cash flow');
+          recognitionLang === 'hi-IN' ? convertHinglishToDevanagari(cleaned) : cleaned;
         const utt = new SpeechSynthesisUtterance(speechText);
         utt.voice = nativeVoice;
         utt.lang = nativeVoice.lang;
