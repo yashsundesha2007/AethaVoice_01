@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import {
+  ArrowLeft,
+  CheckCircle2,
   Eye,
   EyeOff,
   Grid3X3,
@@ -28,6 +30,14 @@ interface LoginScreenProps {
   otpSending: boolean;
   otpVerifying: boolean;
   isExistingUser: boolean;
+  forgotMode: boolean;
+  forgotEmail: string;
+  forgotOtpInput: string;
+  forgotOtpSent: boolean;
+  forgotNewPin: string;
+  forgotConfirmPin: string;
+  forgotSuccessMsg: string | null;
+  maskedRegisteredEmail: string | null;
   error: string | null;
   isListening: boolean;
   isSpeaking: boolean;
@@ -41,6 +51,10 @@ interface LoginScreenProps {
   onChangeName: (val: string) => void;
   onChangeEmail: (val: string) => void;
   onChangeOtpInput: (val: string) => void;
+  onChangeForgotEmail: (val: string) => void;
+  onChangeForgotOtpInput: (val: string) => void;
+  onChangeForgotNewPin: (val: string) => void;
+  onChangeForgotConfirmPin: (val: string) => void;
   onClearError: () => void;
   onMicToggle: () => void;
   onToggleMicMute: () => void;
@@ -53,6 +67,12 @@ interface LoginScreenProps {
   onVerifyOtpAndLogin: () => void;
   onLoginExisting: () => void;
   onCancelOtp: () => void;
+  onOpenForgotPin: () => void;
+  onCloseForgotPin: () => void;
+  onRequestForgotOtp: () => void;
+  onResendForgotOtp: () => void;
+  onResetPinWithOtp: () => void;
+  onCancelForgotOtp: () => void;
 }
 
 export function LoginScreen({
@@ -66,6 +86,14 @@ export function LoginScreen({
   otpSending,
   otpVerifying,
   isExistingUser,
+  forgotMode,
+  forgotEmail,
+  forgotOtpInput,
+  forgotOtpSent,
+  forgotNewPin,
+  forgotConfirmPin,
+  forgotSuccessMsg,
+  maskedRegisteredEmail,
   error,
   isListening,
   isSpeaking,
@@ -79,6 +107,10 @@ export function LoginScreen({
   onChangeName,
   onChangeEmail,
   onChangeOtpInput,
+  onChangeForgotEmail,
+  onChangeForgotOtpInput,
+  onChangeForgotNewPin,
+  onChangeForgotConfirmPin,
   onClearError,
   onMicToggle,
   onToggleMicMute,
@@ -91,26 +123,50 @@ export function LoginScreen({
   onVerifyOtpAndLogin,
   onLoginExisting,
   onCancelOtp,
+  onOpenForgotPin,
+  onCloseForgotPin,
+  onRequestForgotOtp,
+  onResendForgotOtp,
+  onResetPinWithOtp,
+  onCancelForgotOtp,
 }: LoginScreenProps) {
   const [showPin, setShowPin] = useState(false);
+  const [showNewPin, setShowNewPin] = useState(false);
   const [showKeypad, setShowKeypad] = useState(false);
-  const [activeField, setActiveField] = useState<'mobile' | 'pin' | 'otp'>('mobile');
+  const [activeField, setActiveField] = useState<
+    'mobile' | 'pin' | 'otp' | 'forgot-otp' | 'new-pin' | 'confirm-pin'
+  >('mobile');
   const [voiceText, setVoiceText] = useState('');
 
   const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
 
-  const loginStep: 'mobile' | 'pin' | 'name' | 'email' | 'otp' = otpSent
-    ? 'otp'
-    : mobile.length < 10
+  const loginStep: 'mobile' | 'pin' | 'name' | 'email' | 'otp' | 'new_pin' = forgotMode
+    ? mobile.length < 10
       ? 'mobile'
-      : pin.length < 4 || isExistingUser
-        ? 'pin'
-        : name.trim().length < 2
-          ? 'name'
-          : 'email';
+      : !forgotOtpSent
+        ? 'email'
+        : forgotOtpInput.length < 6
+          ? 'otp'
+          : 'new_pin'
+    : otpSent
+      ? 'otp'
+      : mobile.length < 10
+        ? 'mobile'
+        : pin.length < 4 || isExistingUser
+          ? 'pin'
+          : name.trim().length < 2
+            ? 'name'
+            : 'email';
 
-  const currentStepPrompt =
-    loginStep === 'mobile'
+  const currentStepPrompt = forgotMode
+    ? loginStep === 'mobile'
+      ? LOGIN_GUIDE_PROMPTS.askForgotMobile
+      : loginStep === 'email'
+        ? LOGIN_GUIDE_PROMPTS.askForgotEmail
+        : loginStep === 'otp'
+          ? LOGIN_GUIDE_PROMPTS.askForgotOtp
+          : LOGIN_GUIDE_PROMPTS.askNewPin
+    : loginStep === 'mobile'
       ? LOGIN_GUIDE_PROMPTS.askMobile
       : loginStep === 'pin'
         ? LOGIN_GUIDE_PROMPTS.askPin
@@ -120,8 +176,15 @@ export function LoginScreen({
             ? LOGIN_GUIDE_PROMPTS.askEmail
             : buildOtpSentSpeech(name.trim() || 'User', email.trim());
 
-  const stepPlaceholder =
-    loginStep === 'mobile'
+  const stepPlaceholder = forgotMode
+    ? loginStep === 'mobile'
+      ? 'Registered 10-digit mobile (e.g. 9876543210)'
+      : loginStep === 'email'
+        ? 'Registered email (e.g. yash at gmail dot com)'
+        : loginStep === 'otp'
+          ? 'Type 6-digit Email OTP'
+          : 'Type new 4-digit PIN (e.g. 4321)'
+    : loginStep === 'mobile'
       ? 'Type 10-digit number (e.g. 9876543210)'
       : loginStep === 'pin'
         ? 'Type 4-digit PIN (e.g. 1234)'
@@ -131,8 +194,15 @@ export function LoginScreen({
             ? 'Type or say email (e.g. yash at gmail dot com)'
             : 'Type 6-digit Email OTP';
 
-  const stepDisplayHint =
-    loginStep === 'mobile'
+  const stepDisplayHint = forgotMode
+    ? loginStep === 'mobile'
+      ? 'Forgot PIN: Enter or say your registered 10-digit mobile number.'
+      : loginStep === 'email'
+        ? 'Forgot PIN: Enter or say your registered email to receive OTP.'
+        : loginStep === 'otp'
+          ? 'Forgot PIN: Enter or say the 6-digit OTP from your email.'
+          : 'Forgot PIN: Enter or say your new 4-digit PIN.'
+    : loginStep === 'mobile'
       ? 'Tap Mic & say your 10-digit mobile number.'
       : loginStep === 'pin'
         ? isExistingUser
@@ -149,6 +219,14 @@ export function LoginScreen({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onClearError();
+    if (forgotMode) {
+      if (forgotOtpSent) {
+        onResetPinWithOtp();
+      } else {
+        onRequestForgotOtp();
+      }
+      return;
+    }
     if (otpSent) {
       onVerifyOtpAndLogin();
     } else if (isExistingUser) {
@@ -160,6 +238,20 @@ export function LoginScreen({
 
   const handleDigitTap = (digit: string) => {
     onClearError();
+    if (forgotMode) {
+      if (forgotOtpSent) {
+        if (activeField === 'new-pin') {
+          if (forgotNewPin.length < 4) onChangeForgotNewPin(forgotNewPin + digit);
+        } else if (activeField === 'confirm-pin') {
+          if (forgotConfirmPin.length < 4) onChangeForgotConfirmPin(forgotConfirmPin + digit);
+        } else if (forgotOtpInput.length < 6) {
+          onChangeForgotOtpInput(forgotOtpInput + digit);
+        }
+      } else if (mobile.length < 10) {
+        onChangeMobile(mobile + digit);
+      }
+      return;
+    }
     if (activeField === 'otp' && otpSent) {
       if (otpInput.length < 6) onChangeOtpInput(otpInput + digit);
     } else if (activeField === 'mobile') {
@@ -170,6 +262,20 @@ export function LoginScreen({
   };
 
   const handleBackspace = () => {
+    if (forgotMode) {
+      if (forgotOtpSent) {
+        if (activeField === 'new-pin') {
+          onChangeForgotNewPin(forgotNewPin.slice(0, -1));
+        } else if (activeField === 'confirm-pin') {
+          onChangeForgotConfirmPin(forgotConfirmPin.slice(0, -1));
+        } else {
+          onChangeForgotOtpInput(forgotOtpInput.slice(0, -1));
+        }
+      } else {
+        onChangeMobile(mobile.slice(0, -1));
+      }
+      return;
+    }
     if (activeField === 'otp' && otpSent) {
       onChangeOtpInput(otpInput.slice(0, -1));
     } else if (activeField === 'mobile') {
@@ -371,7 +477,286 @@ export function LoginScreen({
 
         <section className="card" aria-label="Account & Real Email OTP Verification">
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {!otpSent ? (
+            {forgotSuccessMsg && !forgotMode && (
+              <div
+                role="status"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '12px 16px',
+                  borderRadius: '12px',
+                  background: 'var(--emerald-light)',
+                  border: '2px solid var(--emerald)',
+                  color: 'var(--emerald-dark)',
+                  fontWeight: 700,
+                }}
+              >
+                <CheckCircle2 size={20} aria-hidden="true" />
+                <span>{forgotSuccessMsg}</span>
+              </div>
+            )}
+
+            {forgotMode ? (
+              <>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    flexWrap: 'wrap',
+                    paddingBottom: '10px',
+                    borderBottom: '1px solid var(--border-color)',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-primary)' }}>
+                      Forgot PIN / Change PIN
+                    </div>
+                    <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      Verify via Email OTP to set a new 4-digit PIN
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ minHeight: '42px', padding: '6px 12px', fontSize: '14px' }}
+                    onClick={onCloseForgotPin}
+                  >
+                    <ArrowLeft size={16} aria-hidden="true" />
+                    Back to Login
+                  </button>
+                </div>
+
+                {!forgotOtpSent ? (
+                  <>
+                    <div>
+                      <label
+                        htmlFor="forgot-mobile"
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
+                      >
+                        <Phone size={20} color="#059669" aria-hidden="true" />
+                        1. Registered Mobile Number (10 Digits)
+                      </label>
+                      <input
+                        id="forgot-mobile"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
+                        placeholder="e.g. 9876543210"
+                        className="input-lg"
+                        value={mobile}
+                        onFocus={() => {
+                          onPauseMic();
+                          setActiveField('mobile');
+                        }}
+                        onChange={(e) => {
+                          onClearError();
+                          onChangeMobile(e.target.value.replace(/\D/g, '').slice(0, 10));
+                        }}
+                      />
+                    </div>
+
+                    {mobile.length === 10 && (
+                      <div
+                        style={{
+                          padding: '10px 14px',
+                          borderRadius: '12px',
+                          background: isExistingUser ? 'var(--emerald-light)' : 'var(--red-light)',
+                          border: `1px solid ${isExistingUser ? 'var(--emerald)' : '#FCA5A5'}`,
+                          color: isExistingUser ? 'var(--emerald-dark)' : 'var(--red)',
+                          fontSize: '14px',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {isExistingUser
+                          ? maskedRegisteredEmail
+                            ? `Account found! Registered email hint: ${maskedRegisteredEmail}`
+                            : 'Account found! Enter your email below to verify with OTP and set a new PIN.'
+                          : 'No account found with this mobile number. Go Back to Login to Sign Up.'}
+                      </div>
+                    )}
+
+                    <div>
+                      <label
+                        htmlFor="forgot-email"
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
+                      >
+                        <Mail size={20} color="#059669" aria-hidden="true" />
+                        2. Registered Email Address (For Verification OTP)
+                      </label>
+                      <input
+                        id="forgot-email"
+                        type="email"
+                        inputMode="email"
+                        placeholder={maskedRegisteredEmail ? `Enter ${maskedRegisteredEmail}` : 'e.g. yash@gmail.com'}
+                        className="input-lg"
+                        value={forgotEmail}
+                        onFocus={onPauseMic}
+                        onChange={(e) => {
+                          onClearError();
+                          onChangeForgotEmail(e.target.value);
+                        }}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    <div
+                      style={{
+                        padding: '14px 16px',
+                        borderRadius: '14px',
+                        background: 'var(--emerald-light)',
+                        border: '2px solid var(--emerald)',
+                      }}
+                    >
+                      <div style={{ fontWeight: 800, color: 'var(--emerald-dark)', fontSize: '18px' }}>
+                        {staticOtpCode
+                          ? `Instant PIN Reset OTP (${forgotEmail})`
+                          : `6-Digit Reset OTP Sent to ${forgotEmail}`}
+                      </div>
+                      <div style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: 600, marginTop: '4px' }}>
+                        {staticOtpCode
+                          ? 'Static hosting demo mode: use the verification code below to reset your PIN.'
+                          : 'Check your email inbox (or spam) and enter the 6-digit code along with your new 4-digit PIN.'}
+                      </div>
+                      {staticOtpCode && (
+                        <div
+                          style={{
+                            marginTop: '10px',
+                            padding: '8px 12px',
+                            borderRadius: '10px',
+                            background: '#FFFFFF',
+                            border: '2px dashed var(--emerald)',
+                            display: 'inline-block',
+                            fontSize: '20px',
+                            fontWeight: 800,
+                            letterSpacing: '4px',
+                            color: 'var(--emerald-dark)',
+                          }}
+                        >
+                          OTP: {staticOtpCode}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="forgot-otp-input"
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
+                      >
+                        <KeyRound size={20} color="#059669" aria-hidden="true" />
+                        1. Enter 6-Digit Email OTP
+                      </label>
+                      <input
+                        id="forgot-otp-input"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="6-digit OTP (e.g. 482910)"
+                        className="input-lg"
+                        style={{ letterSpacing: '4px', fontWeight: 800, textAlign: 'center', fontSize: '24px' }}
+                        value={forgotOtpInput}
+                        onFocus={() => {
+                          onPauseMic();
+                          setActiveField('forgot-otp');
+                        }}
+                        onChange={(e) => {
+                          onClearError();
+                          onChangeForgotOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                        }}
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="forgot-new-pin"
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
+                      >
+                        <ShieldCheck size={20} color="#059669" aria-hidden="true" />
+                        2. New 4-Digit PIN
+                      </label>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <input
+                          id="forgot-new-pin"
+                          type={showNewPin ? 'text' : 'password'}
+                          inputMode="numeric"
+                          maxLength={4}
+                          placeholder="New 4-digit PIN"
+                          className="input-lg"
+                          value={forgotNewPin}
+                          onFocus={() => {
+                            onPauseMic();
+                            setActiveField('new-pin');
+                          }}
+                          onChange={(e) => {
+                            onClearError();
+                            onChangeForgotNewPin(e.target.value.replace(/\D/g, '').slice(0, 4));
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-icon"
+                          onClick={() => setShowNewPin((s) => !s)}
+                          aria-label={showNewPin ? 'Hide New PIN' : 'Show New PIN'}
+                        >
+                          {showNewPin ? <EyeOff size={22} /> : <Eye size={22} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="forgot-confirm-pin"
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
+                      >
+                        <ShieldCheck size={20} color="#059669" aria-hidden="true" />
+                        3. Confirm New 4-Digit PIN
+                      </label>
+                      <input
+                        id="forgot-confirm-pin"
+                        type={showNewPin ? 'text' : 'password'}
+                        inputMode="numeric"
+                        maxLength={4}
+                        placeholder="Re-enter 4-digit PIN"
+                        className="input-lg"
+                        value={forgotConfirmPin}
+                        onFocus={() => {
+                          onPauseMic();
+                          setActiveField('confirm-pin');
+                        }}
+                        onChange={(e) => {
+                          onClearError();
+                          onChangeForgotConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 4));
+                        }}
+                      />
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ flex: 1, minHeight: '46px', fontSize: '15px' }}
+                        disabled={otpSending}
+                        onClick={onResendForgotOtp}
+                      >
+                        <RefreshCw size={17} aria-hidden="true" />
+                        {otpSending ? 'Sending...' : 'Resend OTP'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ flex: 1, minHeight: '46px', fontSize: '15px' }}
+                        onClick={onCancelForgotOtp}
+                      >
+                        Change Email
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : !otpSent ? (
               <>
                 <div>
                   <label
@@ -401,13 +786,39 @@ export function LoginScreen({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="login-pin"
-                    style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      marginBottom: '8px',
+                    }}
                   >
-                    <ShieldCheck size={20} color="#059669" aria-hidden="true" />
-                    2. 4-Digit PIN
-                  </label>
+                    <label
+                      htmlFor="login-pin"
+                      style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}
+                    >
+                      <ShieldCheck size={20} color="#059669" aria-hidden="true" />
+                      2. 4-Digit PIN
+                    </label>
+                    <button
+                      type="button"
+                      onClick={onOpenForgotPin}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        padding: '4px 6px',
+                        color: 'var(--emerald-dark)',
+                        fontWeight: 800,
+                        fontSize: '14px',
+                        textDecoration: 'underline',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Forgot PIN? (PIN Bhool Gaye?)
+                    </button>
+                  </div>
                   <div style={{ display: 'flex', gap: '10px' }}>
                     <input
                       id="login-pin"
@@ -600,7 +1011,11 @@ export function LoginScreen({
               className="btn btn-secondary"
               style={{ minHeight: '48px', fontSize: '17px' }}
               onClick={() => {
-                if (otpSent) setActiveField('otp');
+                if (forgotMode) {
+                  setActiveField(forgotOtpSent ? 'forgot-otp' : 'mobile');
+                } else if (otpSent) {
+                  setActiveField('otp');
+                }
                 setShowKeypad((k) => !k);
               }}
               aria-expanded={showKeypad}
@@ -629,13 +1044,46 @@ export function LoginScreen({
                 >
                   <span>
                     Typing into:{' '}
-                    {activeField === 'otp' && otpSent
-                      ? '6-Digit Email OTP'
-                      : activeField === 'mobile'
-                        ? 'Mobile Number'
-                        : '4-Digit PIN'}
+                    {forgotMode
+                      ? forgotOtpSent
+                        ? activeField === 'new-pin'
+                          ? 'New 4-Digit PIN'
+                          : activeField === 'confirm-pin'
+                            ? 'Confirm New PIN'
+                            : '6-Digit Email OTP'
+                        : 'Registered Mobile'
+                      : activeField === 'otp' && otpSent
+                        ? '6-Digit Email OTP'
+                        : activeField === 'mobile'
+                          ? 'Mobile Number'
+                          : '4-Digit PIN'}
                   </span>
-                  {!otpSent && (
+                  {forgotMode && forgotOtpSent && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveField((f) =>
+                          f === 'forgot-otp'
+                            ? 'new-pin'
+                            : f === 'new-pin'
+                              ? 'confirm-pin'
+                              : 'forgot-otp',
+                        )
+                      }
+                      style={{
+                        background: '#FFFFFF',
+                        border: '2px solid var(--emerald)',
+                        color: 'var(--emerald-dark)',
+                        borderRadius: '10px',
+                        padding: '4px 12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Switch Field
+                    </button>
+                  )}
+                  {!forgotMode && !otpSent && (
                     <button
                       type="button"
                       onClick={() => setActiveField((f) => (f === 'mobile' ? 'pin' : 'mobile'))}
@@ -662,9 +1110,21 @@ export function LoginScreen({
                       style={{ minHeight: '56px', fontSize: '22px' }}
                       onClick={() => {
                         if (key === 'Clear') {
-                          if (activeField === 'otp' && otpSent) onChangeOtpInput('');
-                          else if (activeField === 'mobile') onChangeMobile('');
-                          else onChangePin('');
+                          if (forgotMode) {
+                            if (forgotOtpSent) {
+                              if (activeField === 'new-pin') onChangeForgotNewPin('');
+                              else if (activeField === 'confirm-pin') onChangeForgotConfirmPin('');
+                              else onChangeForgotOtpInput('');
+                            } else {
+                              onChangeMobile('');
+                            }
+                          } else if (activeField === 'otp' && otpSent) {
+                            onChangeOtpInput('');
+                          } else if (activeField === 'mobile') {
+                            onChangeMobile('');
+                          } else {
+                            onChangePin('');
+                          }
                         } else if (key === 'Back') {
                           handleBackspace();
                         } else {
@@ -701,15 +1161,23 @@ export function LoginScreen({
               disabled={otpSending || otpVerifying}
               style={{ minHeight: '58px', fontSize: '20px' }}
             >
-              {otpSent
-                ? otpVerifying
-                  ? 'Verifying OTP...'
-                  : 'Verify Email OTP & Sign Up'
-                : isExistingUser
-                  ? 'Login with Mobile & PIN'
+              {forgotMode
+                ? forgotOtpSent
+                  ? otpVerifying
+                    ? 'Verifying OTP & Changing PIN...'
+                    : 'Verify Email & Change PIN'
                   : otpSending
                     ? 'Sending Email OTP...'
-                    : 'Send OTP to Email (Sign Up)'}
+                    : 'Send OTP to Email (Reset PIN)'
+                : otpSent
+                  ? otpVerifying
+                    ? 'Verifying OTP...'
+                    : 'Verify Email OTP & Sign Up'
+                  : isExistingUser
+                    ? 'Login with Mobile & PIN'
+                    : otpSending
+                      ? 'Sending Email OTP...'
+                      : 'Send OTP to Email (Sign Up)'}
             </button>
           </form>
         </section>

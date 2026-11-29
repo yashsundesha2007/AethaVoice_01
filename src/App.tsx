@@ -30,11 +30,12 @@ import {
 import { getTodayISO } from './utils/dateUtils';
 import { sendEmailOtp, verifyEmailOtp } from './utils/emailOtp';
 import {
-  accountExistsByMobile,
   createInitialUserData,
+  getAccountSummaryByMobile,
   getStoredSession,
   loadUserData,
   loginWithMobilePin,
+  resetAccountPin,
   saveSession,
   saveUserData,
   verifyMobilePinCredentials,
@@ -84,6 +85,13 @@ export function App() {
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginVoiceFeedback, setLoginVoiceFeedback] = useState('');
+  const [forgotMode, setForgotMode] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotOtpInput, setForgotOtpInput] = useState('');
+  const [forgotOtpSent, setForgotOtpSent] = useState(false);
+  const [forgotNewPin, setForgotNewPin] = useState('');
+  const [forgotConfirmPin, setForgotConfirmPin] = useState('');
+  const [forgotSuccessMsg, setForgotSuccessMsg] = useState<string | null>(null);
 
   const cashflowSummary = useMemo<CashflowSummary | null>(() => {
     if (historyTimeRange.kind === 'all') return null;
@@ -104,6 +112,12 @@ export function App() {
     email: loginEmail,
     otpInput: loginOtpInput,
     otpSent,
+    forgotMode,
+    forgotEmail,
+    forgotOtpInput,
+    forgotOtpSent,
+    forgotNewPin,
+    forgotConfirmPin,
   });
 
   useEffect(() => {
@@ -120,6 +134,12 @@ export function App() {
       email: loginEmail,
       otpInput: loginOtpInput,
       otpSent,
+      forgotMode,
+      forgotEmail,
+      forgotOtpInput,
+      forgotOtpSent,
+      forgotNewPin,
+      forgotConfirmPin,
     };
   }, [
     pendingItems,
@@ -134,6 +154,12 @@ export function App() {
     loginEmail,
     loginOtpInput,
     otpSent,
+    forgotMode,
+    forgotEmail,
+    forgotOtpInput,
+    forgotOtpSent,
+    forgotNewPin,
+    forgotConfirmPin,
   ]);
 
   useEffect(() => {
@@ -231,6 +257,13 @@ export function App() {
     setPendingDeleteTx(null);
     setQueryAnswer(null);
     setLoginError(null);
+    setForgotMode(false);
+    setForgotOtpSent(false);
+    setForgotOtpInput('');
+    setForgotNewPin('');
+    setForgotConfirmPin('');
+    setForgotEmail('');
+    setForgotSuccessMsg(null);
     const welcome = `Namaste ${loggedProfile.name}! ${getTabGuidePrompt('home').spokenGuide}`;
     setAssistantMessage(welcome);
     if (speakWelcome && voiceGuideRef.current) {
@@ -248,7 +281,52 @@ export function App() {
     setOtpSent(false);
     setStaticOtpCode(null);
     setLoginError(null);
+    setForgotMode(false);
+    setForgotOtpSent(false);
+    setForgotOtpInput('');
+    setForgotNewPin('');
+    setForgotConfirmPin('');
+    setForgotEmail('');
+    setForgotSuccessMsg(null);
     setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askMobile);
+  }, []);
+
+  const enterForgotPinMode = useCallback((fromVoice = false) => {
+    setLoginError(null);
+    setForgotSuccessMsg(null);
+    setForgotMode(true);
+    setForgotOtpSent(false);
+    setForgotOtpInput('');
+    setForgotNewPin('');
+    setForgotConfirmPin('');
+    setForgotEmail('');
+    setStaticOtpCode(null);
+    const hasMobile = loginStateRef.current.mobile.replace(/\D/g, '').length === 10;
+    const prompt = hasMobile ? LOGIN_GUIDE_PROMPTS.askForgotEmail : LOGIN_GUIDE_PROMPTS.askForgotMobile;
+    setLoginVoiceFeedback(prompt);
+    if (fromVoice) {
+      voiceSpeakRef.current(prompt, {
+        listenAfter: true,
+        listenLang: hasMobile ? 'en-IN' : 'hi-IN',
+      });
+    }
+  }, []);
+
+  const exitForgotPinMode = useCallback((fromVoice = false) => {
+    setForgotMode(false);
+    setForgotOtpSent(false);
+    setForgotOtpInput('');
+    setForgotNewPin('');
+    setForgotConfirmPin('');
+    setForgotEmail('');
+    setStaticOtpCode(null);
+    setLoginError(null);
+    const hasMobile = loginStateRef.current.mobile.replace(/\D/g, '').length === 10;
+    const prompt = hasMobile ? LOGIN_GUIDE_PROMPTS.askPin : LOGIN_GUIDE_PROMPTS.askMobile;
+    setLoginVoiceFeedback(prompt);
+    if (fromVoice) {
+      voiceSpeakRef.current(prompt, { listenAfter: true });
+    }
   }, []);
 
   const handleExistingUserLogin = useCallback(
@@ -386,21 +464,276 @@ export function App() {
     [handleLoginSuccess],
   );
 
+  const issueForgotOtp = useCallback(async (mobile: string, email: string, fromVoice = false) => {
+    const cleanMobile = mobile.replace(/\D/g, '');
+    if (cleanMobile.length !== 10) {
+      const msg = 'Kripya apna registered 10-digit mobile number dalein.';
+      setLoginError(msg);
+      if (fromVoice) {
+        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askForgotMobile);
+        voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askForgotMobile, { listenAfter: true });
+      }
+      return false;
+    }
+
+    const summary = getAccountSummaryByMobile(cleanMobile);
+    if (!summary.exists) {
+      const msg = 'Is mobile number se koi account nahi mila. Pehle naya account Sign Up karein.';
+      setLoginError(msg);
+      if (fromVoice) {
+        setLoginVoiceFeedback(msg);
+        voiceSpeakRef.current(msg, { listenAfter: true });
+      }
+      return false;
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      const msg = 'Kripya sahi registered email address dalein (Enter a valid email address).';
+      setLoginError(msg);
+      if (fromVoice) {
+        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askForgotEmail);
+        voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askForgotEmail, {
+          listenAfter: true,
+          listenLang: 'en-IN',
+        });
+      }
+      return false;
+    }
+
+    if (summary.email && summary.email.toLowerCase() !== cleanEmail) {
+      const msg = 'Yeh email is mobile number ke registered email se match nahi karta.';
+      setLoginError(msg);
+      setLoginVoiceFeedback(msg);
+      if (fromVoice) {
+        voiceSpeakRef.current(msg, { listenAfter: true, listenLang: 'en-IN' });
+      }
+      return false;
+    }
+
+    setOtpSending(true);
+    setLoginError(null);
+    setForgotSuccessMsg(null);
+    setLoginVoiceFeedback(`Aapke email ${cleanEmail} par PIN reset OTP bhej rahe hain...`);
+    try {
+      const displayName = summary.name || 'User';
+      const res = await sendEmailOtp(cleanEmail, displayName);
+      if (!res.ok) {
+        const errMsg = res.error || 'Email OTP nahi bheja ja saka.';
+        setLoginError(errMsg);
+        setLoginVoiceFeedback(errMsg);
+        if (fromVoice) {
+          voiceSpeakRef.current('Email OTP bhejne mein samasya aayi. Kripya email aur settings jaanchein.');
+        }
+        return false;
+      }
+      setForgotOtpSent(true);
+      setStaticOtpCode(res.staticOtp ?? null);
+      setForgotOtpInput('');
+      const otpSpeech = res.staticOtp
+        ? `${displayName} ji, PIN reset ka 6-digit OTP hai: ${res.staticOtp.split('').join(' ')}. Kripya 6-digit OTP bolein.`
+        : buildOtpSentSpeech(displayName, cleanEmail);
+      setLoginVoiceFeedback(otpSpeech);
+      if (fromVoice) {
+        voiceSpeakRef.current(otpSpeech, { listenAfter: true });
+      }
+      return true;
+    } finally {
+      setOtpSending(false);
+    }
+  }, []);
+
+  const handleResetPinWithOtp = useCallback(
+    async (
+      overrideOtp?: string,
+      overrideNewPin?: string,
+      overrideConfirmPin?: string,
+      fromVoice = false,
+    ) => {
+      const st = loginStateRef.current;
+      const candidateOtp = (overrideOtp ?? st.forgotOtpInput).replace(/\D/g, '');
+      const candidatePin = (overrideNewPin ?? st.forgotNewPin).replace(/\D/g, '');
+      const candidateConfirm = (overrideConfirmPin ?? st.forgotConfirmPin).replace(/\D/g, '');
+      const cleanEmail = st.forgotEmail.trim().toLowerCase();
+
+      if (candidateOtp.length !== 6 || !st.forgotOtpSent) {
+        setForgotOtpInput('');
+        setLoginError('Kripya email mein aaya 6-digit OTP dalein.');
+        if (fromVoice) {
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.repeatOtp);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.repeatOtp, { listenAfter: true });
+        }
+        return;
+      }
+
+      if (candidatePin.length !== 4) {
+        setLoginError('Naya PIN 4 digits ka hona chahiye (Enter a 4-digit new PIN).');
+        if (fromVoice) {
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.repeatNewPin);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.repeatNewPin, { listenAfter: true });
+        }
+        return;
+      }
+
+      if (!fromVoice && candidateConfirm !== candidatePin) {
+        setLoginError('Naya PIN aur Confirm PIN match nahi kar rahe (New PINs do not match).');
+        return;
+      }
+
+      setOtpVerifying(true);
+      setLoginError(null);
+      try {
+        const verifyRes = await verifyEmailOtp(cleanEmail, candidateOtp);
+        if (!verifyRes.ok) {
+          setForgotOtpInput('');
+          setLoginError(verifyRes.error || 'Galat ya expired OTP hai.');
+          if (fromVoice) {
+            setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.wrongOtp);
+            voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.wrongOtp, { listenAfter: true });
+          }
+          return;
+        }
+
+        const resetRes = resetAccountPin(st.mobile, candidatePin, cleanEmail);
+        if (!resetRes.ok) {
+          setLoginError(resetRes.error);
+          setLoginVoiceFeedback(resetRes.error);
+          if (fromVoice) {
+            voiceSpeakRef.current(resetRes.error, { listenAfter: true });
+          }
+          return;
+        }
+
+        setForgotMode(false);
+        setForgotOtpSent(false);
+        setForgotOtpInput('');
+        setForgotNewPin('');
+        setForgotConfirmPin('');
+        setForgotEmail('');
+        setStaticOtpCode(null);
+        setLoginPin('');
+        setLoginError(null);
+        setForgotSuccessMsg('PIN badal gaya! Ab apne naye 4-digit PIN se login karein.');
+        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.pinResetSuccess);
+        if (fromVoice) {
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.pinResetSuccess, { listenAfter: true });
+        }
+      } finally {
+        setOtpVerifying(false);
+      }
+    },
+    [],
+  );
+
   const handleLoginVoiceInput = useCallback(
     (transcript: string) => {
-      const { mobile, pin, name, email, otpSent: hasOtpSent } = loginStateRef.current;
+      const {
+        mobile,
+        pin,
+        name,
+        email,
+        otpSent: hasOtpSent,
+        forgotMode: inForgotMode,
+        forgotEmail: fEmail,
+        forgotOtpInput: fOtp,
+        forgotOtpSent: fOtpSent,
+      } = loginStateRef.current;
       const hasMobile = mobile.length === 10;
       const hasPin = pin.length === 4;
       const hasName = name.trim().length >= 2;
-      const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+      const activeEmail = inForgotMode ? fEmail : email;
+      const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(activeEmail.trim());
+      const hasOtpInput = inForgotMode && fOtp.replace(/\D/g, '').length === 6;
 
       const intent = parseLoginVoiceCommand(transcript, {
         hasMobile,
         hasPin,
         hasName,
         hasEmail,
-        hasOtpSent,
+        hasOtpSent: inForgotMode ? fOtpSent : hasOtpSent,
+        forgotMode: inForgotMode,
+        hasOtpInput,
       });
+
+      if (intent.kind === 'forgot_pin') {
+        enterForgotPinMode(true);
+        return;
+      }
+
+      if (intent.kind === 'back_to_login') {
+        exitForgotPinMode(true);
+        return;
+      }
+
+      if (inForgotMode) {
+        if (intent.kind === 'help') {
+          const prompt = !hasMobile
+            ? LOGIN_GUIDE_PROMPTS.askForgotMobile
+            : !fOtpSent
+              ? LOGIN_GUIDE_PROMPTS.askForgotEmail
+              : !hasOtpInput
+                ? LOGIN_GUIDE_PROMPTS.askForgotOtp
+                : LOGIN_GUIDE_PROMPTS.askNewPin;
+          setLoginVoiceFeedback(prompt);
+          voiceSpeakRef.current(prompt, {
+            listenAfter: true,
+            listenLang: hasMobile && !fOtpSent ? 'en-IN' : 'hi-IN',
+          });
+          return;
+        }
+
+        if (intent.kind === 'mobile') {
+          setLoginError(null);
+          setLoginMobile(intent.mobile);
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askForgotEmail);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askForgotEmail, {
+            listenAfter: true,
+            listenLang: 'en-IN',
+          });
+          return;
+        }
+
+        if (intent.kind === 'email') {
+          setLoginError(null);
+          setForgotEmail(intent.email);
+          void issueForgotOtp(mobile, intent.email, true);
+          return;
+        }
+
+        if (intent.kind === 'resend_otp') {
+          void issueForgotOtp(mobile, fEmail, true);
+          return;
+        }
+
+        if (intent.kind === 'otp') {
+          setLoginError(null);
+          setForgotOtpInput(intent.otp);
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askNewPin);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askNewPin, { listenAfter: true });
+          return;
+        }
+
+        if (intent.kind === 'new_pin') {
+          setForgotNewPin(intent.pin);
+          setForgotConfirmPin(intent.pin);
+          void handleResetPinWithOtp(fOtp, intent.pin, intent.pin, true);
+          return;
+        }
+
+        const repeatPrompt = !hasMobile
+          ? LOGIN_GUIDE_PROMPTS.repeatMobile
+          : !fOtpSent
+            ? LOGIN_GUIDE_PROMPTS.repeatEmail
+            : !hasOtpInput
+              ? LOGIN_GUIDE_PROMPTS.repeatOtp
+              : LOGIN_GUIDE_PROMPTS.repeatNewPin;
+        setLoginVoiceFeedback(repeatPrompt);
+        voiceSpeakRef.current(repeatPrompt, {
+          listenAfter: true,
+          listenLang: hasMobile && !fOtpSent ? 'en-IN' : 'hi-IN',
+        });
+        return;
+      }
 
       if (intent.kind === 'help') {
         const prompt = !hasMobile
@@ -496,7 +829,15 @@ export function App() {
       setLoginVoiceFeedback(repeatPrompt);
       voiceSpeakRef.current(repeatPrompt, { listenAfter: true });
     },
-    [handleExistingUserLogin, handleVerifyOtpAndLogin, issueOtpForLogin],
+    [
+      enterForgotPinMode,
+      exitForgotPinMode,
+      handleExistingUserLogin,
+      handleResetPinWithOtp,
+      handleVerifyOtpAndLogin,
+      issueForgotOtp,
+      issueOtpForLogin,
+    ],
   );
 
   const handleVoiceCommand = useCallback(
@@ -854,7 +1195,15 @@ export function App() {
     }
   };
 
-  const isExistingLoginUser = useMemo(() => accountExistsByMobile(loginMobile), [loginMobile]);
+  const loginAccountSummary = useMemo(() => getAccountSummaryByMobile(loginMobile), [loginMobile]);
+  const isExistingLoginUser = loginAccountSummary.exists;
+  const maskedRegisteredEmail = useMemo(() => {
+    const raw = loginAccountSummary.email;
+    if (!raw || !raw.includes('@')) return null;
+    const [local, domain] = raw.split('@');
+    if (local.length <= 2) return `${local[0] || '*'}***@${domain}`;
+    return `${local.slice(0, 2)}***${local.slice(-1)}@${domain}`;
+  }, [loginAccountSummary.email]);
 
   if (!profile) {
     return (
@@ -869,6 +1218,14 @@ export function App() {
         otpSending={otpSending}
         otpVerifying={otpVerifying}
         isExistingUser={isExistingLoginUser}
+        forgotMode={forgotMode}
+        forgotEmail={forgotEmail}
+        forgotOtpInput={forgotOtpInput}
+        forgotOtpSent={forgotOtpSent}
+        forgotNewPin={forgotNewPin}
+        forgotConfirmPin={forgotConfirmPin}
+        forgotSuccessMsg={forgotSuccessMsg}
+        maskedRegisteredEmail={maskedRegisteredEmail}
         error={loginError}
         isListening={voice.isListening}
         isSpeaking={voice.isSpeaking}
@@ -877,22 +1234,33 @@ export function App() {
         interimTranscript={voice.interimTranscript}
         voiceFeedback={loginVoiceFeedback}
         waveformBars={voice.waveformBars}
-        onChangeMobile={setLoginMobile}
-        onChangePin={setLoginPin}
+        onChangeMobile={(val) => {
+          setForgotSuccessMsg(null);
+          setLoginMobile(val);
+        }}
+        onChangePin={(val) => {
+          setForgotSuccessMsg(null);
+          setLoginPin(val);
+        }}
         onChangeName={setLoginName}
         onChangeEmail={setLoginEmail}
         onChangeOtpInput={setLoginOtpInput}
+        onChangeForgotEmail={setForgotEmail}
+        onChangeForgotOtpInput={setForgotOtpInput}
+        onChangeForgotNewPin={setForgotNewPin}
+        onChangeForgotConfirmPin={setForgotConfirmPin}
         onClearError={() => setLoginError(null)}
         onMicToggle={() => {
           if (voice.isListening) {
             voice.stopListening();
           } else {
-            const needEn =
-              !isExistingLoginUser &&
-              loginMobile.length === 10 &&
-              loginPin.length === 4 &&
-              !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(loginEmail.trim()) &&
-              !otpSent;
+            const needEn = forgotMode
+              ? loginMobile.length === 10 && !forgotOtpSent
+              : !isExistingLoginUser &&
+                loginMobile.length === 10 &&
+                loginPin.length === 4 &&
+                !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(loginEmail.trim()) &&
+                !otpSent;
             voice.startListening(needEn ? 'en-IN' : 'hi-IN');
           }
         }}
@@ -918,6 +1286,25 @@ export function App() {
           setOtpSent(false);
           setStaticOtpCode(null);
           setLoginOtpInput('');
+          setLoginError(null);
+        }}
+        onOpenForgotPin={() => enterForgotPinMode(false)}
+        onCloseForgotPin={() => exitForgotPinMode(false)}
+        onRequestForgotOtp={() => {
+          void issueForgotOtp(loginMobile, forgotEmail);
+        }}
+        onResendForgotOtp={() => {
+          void issueForgotOtp(loginMobile, forgotEmail);
+        }}
+        onResetPinWithOtp={() => {
+          void handleResetPinWithOtp();
+        }}
+        onCancelForgotOtp={() => {
+          setForgotOtpSent(false);
+          setStaticOtpCode(null);
+          setForgotOtpInput('');
+          setForgotNewPin('');
+          setForgotConfirmPin('');
           setLoginError(null);
         }}
       />

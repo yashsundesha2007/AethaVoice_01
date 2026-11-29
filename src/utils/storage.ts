@@ -151,6 +151,61 @@ export function accountExistsByMobile(mobile: string): boolean {
   return Boolean(readAccounts()[cleanMobile]);
 }
 
+export function getAccountSummaryByMobile(mobile: string): {
+  exists: boolean;
+  email?: string;
+  name?: string;
+} {
+  const cleanMobile = mobile.replace(/\D/g, '');
+  if (cleanMobile.length !== 10) return { exists: false };
+  const acc = readAccounts()[cleanMobile];
+  if (!acc) return { exists: false };
+  return {
+    exists: true,
+    email: acc.email,
+    name: acc.name,
+  };
+}
+
+export function resetAccountPin(
+  mobile: string,
+  newPin: string,
+  email?: string,
+): { ok: true; user: UserProfile } | { ok: false; error: string } {
+  const cleanMobile = mobile.replace(/\D/g, '');
+  const cleanPin = newPin.replace(/\D/g, '');
+  const cleanEmail = email?.trim().toLowerCase();
+
+  if (cleanMobile.length !== 10) {
+    return { ok: false, error: 'Please enter a valid 10-digit registered mobile number.' };
+  }
+  if (cleanPin.length !== 4) {
+    return { ok: false, error: 'New PIN must be exactly 4 digits.' };
+  }
+
+  const accounts = readAccounts();
+  const existing = accounts[cleanMobile];
+  if (!existing) {
+    return { ok: false, error: 'No account found with this mobile number.' };
+  }
+
+  if (existing.email && cleanEmail && existing.email.toLowerCase() !== cleanEmail) {
+    return {
+      ok: false,
+      error: 'Email does not match the registered email for this mobile number.',
+    };
+  }
+
+  const updated: UserProfile = {
+    ...existing,
+    pin: cleanPin,
+    email: existing.email || cleanEmail || undefined,
+  };
+  accounts[cleanMobile] = updated;
+  writeAccounts(accounts);
+  return { ok: true, user: updated };
+}
+
 export function verifyMobilePinCredentials(
   mobile: string,
   pin: string,

@@ -1058,7 +1058,7 @@ export function buildConfirmationSpeech(items: PendingExpense[]): string {
   return `${parts.join(' ')} Sahi hai? Haan ya Nahi bolein.`;
 }
 
-export type LoginVoiceStep = 'mobile' | 'pin' | 'name' | 'email' | 'otp';
+export type LoginVoiceStep = 'mobile' | 'pin' | 'name' | 'email' | 'otp' | 'new_pin';
 
 export type LoginVoiceIntent =
   | { kind: 'mobile'; mobile: string }
@@ -1066,6 +1066,9 @@ export type LoginVoiceIntent =
   | { kind: 'name'; name: string }
   | { kind: 'email'; email: string }
   | { kind: 'otp'; otp: string }
+  | { kind: 'new_pin'; pin: string }
+  | { kind: 'forgot_pin' }
+  | { kind: 'back_to_login' }
   | { kind: 'resend_otp' }
   | { kind: 'help' }
   | { kind: 'unclear' };
@@ -1208,6 +1211,8 @@ export function parseLoginVoiceCommand(
     hasName: boolean;
     hasEmail: boolean;
     hasOtpSent: boolean;
+    forgotMode?: boolean;
+    hasOtpInput?: boolean;
   },
 ): LoginVoiceIntent {
   const trimmed = rawTranscript.trim();
@@ -1220,7 +1225,52 @@ export function parseLoginVoiceCommand(
     return { kind: 'help' };
   }
 
+  if (
+    /\b(forgot pin|forget pin|forgot password|forget password|pin bhool|password bhool|reset pin|reset password|change pin|change password|pin badalna|pin badlo)\b/.test(
+      normalized,
+    )
+  ) {
+    return { kind: 'forgot_pin' };
+  }
+
+  if (
+    context.forgotMode &&
+    /\b(back to login|cancel reset|login screen|wapas login|pin reset cancel)\b/.test(normalized)
+  ) {
+    return { kind: 'back_to_login' };
+  }
+
   const digitsOnly = normalized.replace(/\D/g, '');
+
+  // Forgot PIN voice flow: mobile -> email -> otp -> new_pin
+  if (context.forgotMode) {
+    if (!context.hasMobile) {
+      if (digitsOnly.length === 10) {
+        return { kind: 'mobile', mobile: digitsOnly };
+      }
+      return { kind: 'unclear' };
+    }
+    if (!context.hasOtpSent) {
+      const email = normalizeSpokenEmail(normalizedScript);
+      if (email) {
+        return { kind: 'email', email };
+      }
+      return { kind: 'unclear' };
+    }
+    if (/\b(resend|dobara bhejo|new otp|naya otp|phir se bhejo)\b/.test(normalized)) {
+      return { kind: 'resend_otp' };
+    }
+    if (!context.hasOtpInput) {
+      if (digitsOnly.length === 6) {
+        return { kind: 'otp', otp: digitsOnly };
+      }
+      return { kind: 'unclear' };
+    }
+    if (digitsOnly.length === 4) {
+      return { kind: 'new_pin', pin: digitsOnly };
+    }
+    return { kind: 'unclear' };
+  }
 
   // Ask & accept ONLY ONE value per step:
   // Step 1: 10-digit mobile number

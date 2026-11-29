@@ -5,6 +5,11 @@ import {
   evaluateBudgetAlerts,
 } from './budgetAndQueries';
 import {
+  getAccountSummaryByMobile,
+  loginWithMobilePin,
+  resetAccountPin,
+} from './storage';
+import {
   normalizeNumberWords,
   normalizeSpokenEmail,
   parseLoginVoiceCommand,
@@ -424,5 +429,127 @@ describe('budgetAndQueries', () => {
     // 2026-11-16 to 2026-11-25 includes 3200 + 2100 + 650 = 5950
     expect(last10Days.totalAmount).toBe(5950);
     expect(last10Days.count).toBe(3);
+  });
+
+  it('parses Forgot PIN voice intents and step-by-step reset flow', () => {
+    expect(
+      parseLoginVoiceCommand('Forgot PIN', {
+        hasMobile: true,
+        hasPin: false,
+        hasName: false,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({ kind: 'forgot_pin' });
+
+    expect(
+      parseLoginVoiceCommand('Main apna PIN bhool gaya', {
+        hasMobile: false,
+        hasPin: false,
+        hasName: false,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({ kind: 'forgot_pin' });
+
+    expect(
+      parseLoginVoiceCommand('sureshkumar2007@gmial,com', {
+        hasMobile: true,
+        hasPin: false,
+        hasName: false,
+        hasEmail: false,
+        hasOtpSent: false,
+        forgotMode: true,
+        hasOtpInput: false,
+      }),
+    ).toEqual({
+      kind: 'email',
+      email: 'sureshkumar2007@gmail.com',
+    });
+
+    expect(
+      parseLoginVoiceCommand('654321', {
+        hasMobile: true,
+        hasPin: false,
+        hasName: false,
+        hasEmail: true,
+        hasOtpSent: true,
+        forgotMode: true,
+        hasOtpInput: false,
+      }),
+    ).toEqual({
+      kind: 'otp',
+      otp: '654321',
+    });
+
+    expect(
+      parseLoginVoiceCommand('9988', {
+        hasMobile: true,
+        hasPin: false,
+        hasName: false,
+        hasEmail: true,
+        hasOtpSent: true,
+        forgotMode: true,
+        hasOtpInput: true,
+      }),
+    ).toEqual({
+      kind: 'new_pin',
+      pin: '9988',
+    });
+
+    expect(
+      parseLoginVoiceCommand('back to login', {
+        hasMobile: true,
+        hasPin: false,
+        hasName: false,
+        hasEmail: false,
+        hasOtpSent: false,
+        forgotMode: true,
+      }),
+    ).toEqual({ kind: 'back_to_login' });
+  });
+
+  it('verifies registered email and resets PIN in storage cleanly', () => {
+    const store = new Map<string, string>();
+    const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+        clear: () => store.clear(),
+      },
+    });
+
+    try {
+      const created = loginWithMobilePin('9876543210', '1234', 'Suresh', 'suresh@gmail.com');
+      expect(created.ok).toBe(true);
+
+      const summary = getAccountSummaryByMobile('9876543210');
+      expect(summary).toEqual({ exists: true, name: 'Suresh', email: 'suresh@gmail.com' });
+
+      const mismatch = resetAccountPin('9876543210', '5678', 'wrong@gmail.com');
+      expect(mismatch.ok).toBe(false);
+
+      const resetOk = resetAccountPin('9876543210', '5678', 'suresh@gmail.com');
+      expect(resetOk.ok).toBe(true);
+
+      const oldPinFail = loginWithMobilePin('9876543210', '1234');
+      expect(oldPinFail.ok).toBe(false);
+
+      const newPinSuccess = loginWithMobilePin('9876543210', '5678');
+      expect(newPinSuccess.ok).toBe(true);
+    } finally {
+      if (prevStorage) {
+        Object.defineProperty(globalThis, 'localStorage', prevStorage);
+      } else {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+    }
   });
 });
