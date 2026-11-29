@@ -673,4 +673,59 @@ describe('budgetAndQueries', () => {
 
     expect(normalizeNumberWords('1,20,000')).toBe('120000');
   });
+
+  it('parses all dashboard commands when Android Hindi STT transcribes them in Devanagari with nuqtas', () => {
+    expect(parseVoiceInput('फ़ूड बजट 5000 करो')).toMatchObject({
+      kind: 'set_budget',
+      category: 'Food',
+      amount: 5000,
+    });
+    expect(parseVoiceInput('लास्ट वीक कैशफ्लो दिखाओ')).toMatchObject({
+      kind: 'cashflow_history',
+      timeRange: { kind: 'last_week' },
+    });
+    expect(parseVoiceInput('दस दिन का हिसाब बताओ')).toMatchObject({
+      kind: 'cashflow_history',
+      timeRange: { kind: 'last_n_days', days: 10 },
+    });
+    expect(parseVoiceInput('आज कितना खर्च हुआ')).toMatchObject({
+      kind: 'query',
+      queryType: 'today',
+    });
+    expect(parseVoiceInput('फ़ूड बजट कितना बचा है')).toMatchObject({
+      kind: 'query',
+      queryType: 'category_budget',
+      category: 'Food',
+    });
+    expect(parseVoiceInput('सिर्फ़ ट्रांसपोर्ट दिखाओ')).toMatchObject({
+      kind: 'filter_history_category',
+      category: 'Transport',
+    });
+    expect(parseVoiceInput('सभी दिखाओ')).toMatchObject({ kind: 'filter_history_category', category: 'All' });
+    expect(parseVoiceInput('आख़िरी ख़र्च डिलीट करो')).toMatchObject({
+      kind: 'delete_history_item',
+      target: 'last',
+    });
+    expect(parseVoiceInput('दूध लॉग करो')).toMatchObject({ kind: 'log_recurring', keyword: 'doodh' });
+    expect(parseVoiceInput('बजट खोलो')).toMatchObject({ kind: 'navigate', tab: 'budgets' });
+    expect(parseVoiceInput('हिस्ट्री')).toMatchObject({ kind: 'navigate', tab: 'history' });
+    expect(parseVoiceInput('रिपोर्ट सुनाओ')).toMatchObject({
+      kind: 'navigate',
+      tab: 'reports',
+      readReport: true,
+    });
+    expect(parseVoiceInput('सेटिंग्स खोलो')).toMatchObject({ kind: 'navigate', tab: 'settings' });
+    expect(parseVoiceInput('हेल्प')).toMatchObject({ kind: 'voice_help' });
+    expect(parseVoiceInput('वॉइस गाइड बंद करो')).toMatchObject({ kind: 'toggle_guide', enabled: false });
+    expect(parseVoiceInput('लॉग आउट करो')).toMatchObject({ kind: 'logout' });
+    expect(parseVoiceInput('यस', { awaitingConfirmation: true })).toMatchObject({ kind: 'confirm_yes' });
+    expect(parseVoiceInput('कन्फ़र्म', { awaitingConfirmation: true })).toMatchObject({ kind: 'confirm_yes' });
+
+    const spokenNum = parseVoiceInput('तीन सौ रुपये की सब्ज़ी', { now: FIXED_NOW });
+    expect(spokenNum.kind).toBe('expenses');
+    if (spokenNum.kind === 'expenses') {
+      expect(spokenNum.items[0].amount).toBe(300);
+      expect(spokenNum.items[0].category).toBe('Food');
+    }
+  });
 });

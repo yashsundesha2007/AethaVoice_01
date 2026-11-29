@@ -347,6 +347,159 @@ const DEVANAGARI_WORD_MAP: Record<string, string> = {
   'जोड़ो': 'jodo',
   'डालो': 'daalo',
   'बनाओ': 'banao',
+  'शून्य': 'shunya',
+  'जीरो': 'zero',
+  'तीन': 'teen',
+  'चार': 'char',
+  'पांच': 'paanch',
+  'पाँच': 'paanch',
+  'छह': 'chhe',
+  'छे': 'chhe',
+  'छः': 'chhe',
+  'सात': 'saat',
+  'आठ': 'aath',
+  'नौ': 'nau',
+  'दस': 'das',
+  'ग्यारह': 'gyarah',
+  'बारह': 'barah',
+  'तेरह': 'terah',
+  'चौदह': 'chaudah',
+  'पंद्रह': 'pandrah',
+  'सोलह': 'solah',
+  'सत्रह': 'satrah',
+  'अठारह': 'atharah',
+  'उन्नीस': 'unnis',
+  'पच्चीस': 'pachis',
+  'पैंतालीस': 'paintalis',
+  'पचपन': 'pachpan',
+  'पैंसठ': 'painsath',
+  'पचहत्तर': 'pachattar',
+  'पचासी': 'pachasi',
+  'पचानवे': 'pichanve',
+  'लाख': 'lakh',
+  'लख': 'lakh',
+  'लास्ट': 'last',
+  'पास्ट': 'past',
+  'प्रीवियस': 'previous',
+  'वीक': 'week',
+  'वीकली': 'weekly',
+  'मंथ': 'month',
+  'मंथली': 'monthly',
+  'डे': 'days',
+  'डेज': 'days',
+  'टुडे': 'today',
+  'यस्टरडे': 'yesterday',
+  'दिस': 'this',
+  'पिछली': 'pichle',
+  'हिसाब': 'hisab',
+  'मेडिकल': 'medical',
+  'एंटरटेनमेंट': 'entertainment',
+  'अदर्स': 'others',
+  'लिमिट': 'limit',
+  'सेट': 'set',
+  'अपडेट': 'update',
+  'टोटल': 'total',
+  'बैलेंस': 'remaining',
+  'बाकी': 'baki',
+  'बची': 'bacha',
+  'बचे': 'bacha',
+  'रिमेनिंग': 'remaining',
+  'लेफ्ट': 'left',
+  'स्पेंड': 'spend',
+  'स्पेंट': 'spent',
+  'स्टेटस': 'status',
+  'चेक': 'check',
+  'बताओ': 'batao',
+  'बता': 'bata',
+  'बताइए': 'batao',
+  'बताएं': 'batao',
+  'कितनी': 'kitni',
+  'कितने': 'kitne',
+  'फिल्टर': 'filter',
+  'ओनली': 'only',
+  'सभी': 'sabhi',
+  'शो': 'show',
+  'एंट्री': 'entry',
+  'रिमूव': 'remove',
+  'मिटा': 'mita',
+  'मिटाओ': 'mitao',
+  'लेटेस्ट': 'latest',
+  'रीसेंट': 'recent',
+  'रेंट': 'rent',
+  'बिल': 'bill',
+  'इलेक्ट्रिसिटी': 'electricity',
+  'रिकरिंग': 'recurring',
+  'ऐड': 'add',
+  'एड': 'add',
+  'भर': 'bhar',
+  'भरदो': 'bhar',
+  'इंटरनेट': 'internet',
+  'वाईफाई': 'wifi',
+  'वाइफाइ': 'wifi',
+  'मकान': 'makaan',
+  'बजट्स': 'budgets',
+  'ट्रांजैक्शन': 'transactions',
+  'ट्रांजैक्शन्स': 'transactions',
+  'लेजर': 'ledger',
+  'रिपोर्ट्स': 'reports',
+  'चार्ट': 'chart',
+  'चार्ट्स': 'charts',
+  'सेटिंग': 'setting',
+  'प्रोफाइल': 'profile',
+  'अकाउंट': 'account',
+  'ओपन': 'open',
+  'देखो': 'dekho',
+  'जाओ': 'jao',
+  'चलो': 'chalo',
+  'गो': 'go',
+  'वापस': 'wapas',
+  'खोलिए': 'kholo',
+  'दिखाइए': 'dikhao',
+  'सुनाओ': 'sunao',
+  'सुनाइए': 'sunao',
+  'बोलो': 'bol',
+  'बोल': 'bol',
+  'बोलें': 'bol',
+  'पढ़ो': 'read',
+  'रीड': 'read',
+  'हेल्प': 'help',
+  'गाइड': 'guide',
+  'सहायता': 'sahayata',
+  'कैसे': 'kaise',
+  'क्या': 'kya',
+  'बोलू': 'bolu',
+  'बोलूं': 'bolu',
+  'करें': 'karein',
+  'स्टॉप': 'stop',
+  'चुप': 'chup',
+  'बंद': 'band',
+  'बन्द': 'band',
+  'ऑफ': 'off',
+  'ऑन': 'on',
+  'चालू': 'chalu',
+  'स्टार्ट': 'start',
+  'वॉइस': 'voice',
+  'आवाज': 'awaz',
+  'साइन': 'sign',
+  'आउट': 'out',
+  'बाहर': 'bahar',
+  'निकलो': 'niklo',
+  'यस': 'yes',
+  'ओके': 'ok',
+  'कन्फर्म': 'confirm',
+  'कनफर्म': 'confirm',
+  'पक्का': 'pakka',
+  'कर': 'kar',
+  'मत': 'mat',
+  'नो': 'no',
+  'गलत': 'galat',
+  'रॉन्ग': 'wrong',
+  'छोड़ो': 'chhodo',
+  'कैंसिल': 'cancel',
+  'कैंसल': 'cancel',
+  'चेंज': 'change',
+  'बदलो': 'badlo',
+  'डैशबोर्ड': 'dashboard',
 };
 
 const GUJARATI_WORD_MAP: Record<string, string> = {
@@ -676,7 +829,13 @@ function normalizeScriptAndDigits(input: string): string {
       .split(/\s+/)
       .map((tok) => {
         const clean = tok.replace(/[।,?!.]/g, '');
-        return DEVANAGARI_WORD_MAP[clean] ?? GUJARATI_WORD_MAP[clean] ?? tok;
+        const deNuqta = clean.normalize('NFD').replace(/\u093C/g, '').normalize('NFC');
+        return (
+          DEVANAGARI_WORD_MAP[clean] ??
+          DEVANAGARI_WORD_MAP[deNuqta] ??
+          GUJARATI_WORD_MAP[clean] ??
+          tok
+        );
       })
       .join(' ');
   }
@@ -1037,7 +1196,7 @@ export function parseVoiceInput(
     return { kind: 'voice_help', language };
   }
 
-  if (/^(roko|stop|chup|stop speaking|bas|band karo)$/.test(lower) || /\b(bolna band|awaz band|stop reading)\b/.test(lower)) {
+  if (/^(roko|stop|chup|stop speaking|bas|band karo|bus karo)$/.test(lower) || /\b(bolna band|awaz band|stop reading)\b/.test(lower)) {
     return { kind: 'stop_speaking', language };
   }
 
@@ -1068,9 +1227,9 @@ export function parseVoiceInput(
   if (
     /\b(log|recurring|bhar|add)\b/.test(lower) &&
     !/\d/.test(lower) &&
-    /\b(doodh|milk|rent|kiraya|makaan|bijli|electricity|recharge|mobile|phone)\b/.test(lower)
+    /\b(doodh|milk|rent|kiraya|makaan|bijli|electricity|recharge|mobile|phone|wifi|internet|broadband|gas|paani|water)\b/.test(lower)
   ) {
-    const kwMatch = lower.match(/\b(doodh|milk|rent|kiraya|makaan|bijli|electricity|recharge|mobile|phone)\b/);
+    const kwMatch = lower.match(/\b(doodh|milk|rent|kiraya|makaan|bijli|electricity|recharge|mobile|phone|wifi|internet|broadband|gas|paani|water)\b/);
     if (kwMatch) {
       return { kind: 'log_recurring', keyword: kwMatch[1], language };
     }
@@ -1139,17 +1298,22 @@ export function parseVoiceInput(
   }
 
   // Navigation commands (also handles "Report batao", "Report suna do", "Budget dikhao", "History")
-  const navTab: TabId | null = /\b(budget|budgets)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab|check)\b/.test(lower)
-    ? 'budgets'
-    : /\b(history|hisab|ledger|transactions)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab|batao)\b/.test(lower)
-      ? 'history'
-      : /\b(report|reports|chart|charts)\b/.test(lower)
-        ? 'reports'
-        : /\b(settings|setting|profile|account)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab|jao|chalo|go)\b/.test(lower)
-          ? 'settings'
-          : /\b(home|wapas)\b/.test(lower) && /\b(kholo|open|jao|chalo|go)\b/.test(lower)
-            ? 'home'
-            : null;
+  const navTab: TabId | null =
+    ((/\b(budget|budgets)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab|check|jao|chalo|go)\b/.test(lower)) ||
+      /^(budget|budgets|budget tab)$/.test(lower))
+      ? 'budgets'
+      : ((/\b(history|hisab|ledger|transactions)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab|batao|jao|chalo|go)\b/.test(lower)) ||
+          /^(history|hisab|transactions|history tab)$/.test(lower))
+        ? 'history'
+        : /\b(report|reports|chart|charts)\b/.test(lower)
+          ? 'reports'
+          : ((/\b(settings|setting|profile|account)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab|jao|chalo|go)\b/.test(lower)) ||
+              /^(settings|setting|profile|account|settings tab)$/.test(lower))
+            ? 'settings'
+            : ((/\b(home|dashboard|wapas)\b/.test(lower) && /\b(kholo|open|jao|chalo|go|dikhao|show)\b/.test(lower)) ||
+                /^(home|dashboard|home tab)$/.test(lower))
+              ? 'home'
+              : null;
 
   if (navTab) {
     const readReport = navTab === 'reports' && /\b(suna|sunao|read|bol|speak|batao)\b/.test(lower);

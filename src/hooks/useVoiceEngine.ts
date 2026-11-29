@@ -87,6 +87,10 @@ function isMobileBrowser(): boolean {
   );
 }
 
+function isAndroidBrowser(): boolean {
+  return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+}
+
 export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngineOptions) {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -320,6 +324,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
     const launchSeq = ++listenLaunchSeqRef.current;
     const primaryLang = langOverride ?? recognitionLang;
     const mobile = isMobileBrowser();
+    const android = isAndroidBrowser();
 
     const beginRecognition = (
       activeLang: SpeechLocale,
@@ -330,6 +335,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
         return;
       }
 
+      const startedAt = Date.now();
       const recognition = new Ctor();
       recognition.lang = activeLang;
       recognition.continuous = false;
@@ -431,18 +437,31 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       recognition.onend = () => {
         if (recognitionRef.current !== recognition) return;
         recognitionRef.current = null;
-        stopAudioMonitor();
-        setIsListening(false);
         if (!gotFinalRef.current && !manualStopRef.current && !isMicMutedRef.current) {
           const pending = latestTranscriptRef.current.trim();
           if (pending) {
             // Android Chrome often ends SpeechRecognition before flipping isFinal=true; commit captured text cleanly.
             gotFinalRef.current = true;
+            stopAudioMonitor();
+            setIsListening(false);
             onFinalRef.current(pending, 0.05);
             return;
           }
+          // If mobile closed immediately (<500ms) right after TTS cancel/start race, silently retry once.
+          if (mobile && allowAudioRetry && Date.now() - startedAt < 500) {
+            startDelayTimerRef.current = window.setTimeout(() => {
+              startDelayTimerRef.current = null;
+              beginRecognition(activeLang, allowLangFallback, false);
+            }, 240);
+            return;
+          }
+          stopAudioMonitor();
+          setIsListening(false);
           onLowClarityRef.current?.();
+          return;
         }
+        stopAudioMonitor();
+        setIsListening(false);
       };
 
       recognitionRef.current = recognition;
@@ -460,13 +479,13 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       }
     };
 
-    // When TTS was just speaking or an earlier recognizer was aborted on mobile, give Android AudioManager ~160ms to release focus.
-    if (mobile && (wasSpeaking || hadPrevRecognition)) {
+    // Wait briefly on Android when TTS or an earlier recognizer was torn down (iOS Safari starts synchronously inside the tap).
+    if (android && (wasSpeaking || hadPrevRecognition)) {
       setIsListening(true);
       startDelayTimerRef.current = window.setTimeout(() => {
         startDelayTimerRef.current = null;
         beginRecognition(primaryLang, true, true);
-      }, 160);
+      }, 180);
       return;
     }
 
