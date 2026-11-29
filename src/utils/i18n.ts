@@ -41,6 +41,28 @@ export interface LocaleMessages {
   budgetAlertWarning: (cat: string, pct: number) => string;
 }
 
+export interface LocaleUiLabels {
+  hearGuideBtn: string;
+  guideOnBtn: string;
+  guideOffBtn: string;
+  stopBtn: string;
+  listenBtn: string;
+  showAllBtn: string;
+  quickInputPlaceholder: string;
+  historyTitle: string;
+  budgetsTitle: string;
+  reportsTitle: string;
+  readReportBtn: string;
+  stopReportBtn: string;
+  totalSpentCard: string;
+  remainingBudgetCard: string;
+  topCategoryCard: string;
+  remainingWord: string;
+  overWord: string;
+}
+
+export type FullLocaleMessages = LocaleMessages & LocaleUiLabels;
+
 const LOCALE_MESSAGES: Record<SpeechLocale, LocaleMessages> = {
   'hi-IN': {
     greetingWord: 'Namaste',
@@ -678,8 +700,203 @@ const LOCALE_MESSAGES: Record<SpeechLocale, LocaleMessages> = {
   },
 };
 
-export function getLocaleMessages(locale: SpeechLocale = 'hi-IN'): LocaleMessages {
-  return LOCALE_MESSAGES[locale] ?? LOCALE_MESSAGES['hi-IN'];
+const UI_LABELS: Record<SpeechLocale, LocaleUiLabels> = {
+  'hi-IN': {
+    hearGuideBtn: 'Guide Suno',
+    guideOnBtn: 'Guide ON',
+    guideOffBtn: 'Guide OFF',
+    stopBtn: 'Stop',
+    listenBtn: 'Sunein',
+    showAllBtn: 'Show All',
+    quickInputPlaceholder: 'Kuch bhi bolein ya likhein (e.g. "Food budget 5000 karo", "Doodh log karo", "Home kholo")',
+    historyTitle: 'Expense History (Hisab Kitaab)',
+    budgetsTitle: 'Monthly Budgets (Mahine ka Budget)',
+    reportsTitle: 'Visual Reports (Kharch ki Report)',
+    readReportBtn: 'Report Suna Do (Read Aloud)',
+    stopReportBtn: 'Rokein (Stop Reading)',
+    totalSpentCard: 'Total Spent (Kul Kharch)',
+    remainingBudgetCard: 'Remaining Budget (Bacha Budget)',
+    topCategoryCard: 'Top Category (Sabse Zyada)',
+    remainingWord: 'bacha hai',
+    overWord: 'zyada!',
+  },
+  'en-IN': {
+    hearGuideBtn: 'Hear Guide',
+    guideOnBtn: 'Guide ON',
+    guideOffBtn: 'Guide OFF',
+    stopBtn: 'Stop',
+    listenBtn: 'Listen',
+    showAllBtn: 'Show All',
+    quickInputPlaceholder: 'Say or type a command (e.g. "Set Food budget 5000", "Log milk", "Open home")',
+    historyTitle: 'Expense History',
+    budgetsTitle: 'Monthly Budgets',
+    reportsTitle: 'Visual Reports',
+    readReportBtn: 'Read Report Aloud',
+    stopReportBtn: 'Stop Reading',
+    totalSpentCard: 'Total Spent',
+    remainingBudgetCard: 'Remaining Budget',
+    topCategoryCard: 'Top Category',
+    remainingWord: 'remaining',
+    overWord: 'over budget!',
+  },
+  'gu-IN': {
+    hearGuideBtn: 'માર્ગદર્શન સાંભળો',
+    guideOnBtn: 'ગાઇડ ચાલુ',
+    guideOffBtn: 'ગાઇડ બંધ',
+    stopBtn: 'રોકો',
+    listenBtn: 'સાંભળો',
+    showAllBtn: 'બધું બતાવો',
+    quickInputPlaceholder: 'કોઈપણ આદેશ બોલો અથવા લખો (જેમ કે "ફૂડ બજેટ ૫૦૦૦ કરો", "હોમ ખોલો")',
+    historyTitle: 'ખર્ચ ઇતિહાસ',
+    budgetsTitle: 'માસિક બજેટ',
+    reportsTitle: 'વિઝ્યુઅલ રિપોર્ટ્સ',
+    readReportBtn: 'રિપોર્ટ સંભળાવો',
+    stopReportBtn: 'વાંચવાનું બંધ કરો',
+    totalSpentCard: 'કુલ ખર્ચ',
+    remainingBudgetCard: 'બાકી બજેટ',
+    topCategoryCard: 'ટોચની કેટેગરી',
+    remainingWord: 'બાકી છે',
+    overWord: 'વધારે!',
+  },
+  'mr-IN': {
+    hearGuideBtn: 'मार्गदर्शन ऐका',
+    guideOnBtn: 'गाईड सुरू',
+    guideOffBtn: 'गाईड बंद',
+    stopBtn: 'थांबा',
+    listenBtn: 'ऐका',
+    showAllBtn: 'सर्व दाखवा',
+    quickInputPlaceholder: 'कमांड बोला किंवा टाइप करा (उदा. "फूड बजेट ५००० करा", "होम उघडा")',
+    historyTitle: 'खर्च इतिहास',
+    budgetsTitle: 'मासिक बजेट',
+    reportsTitle: 'व्हिज्युअल अहवाल',
+    readReportBtn: 'अहवाल वाचून दाखवा',
+    stopReportBtn: 'वाचन थांबवा',
+    totalSpentCard: 'एकूण खर्च',
+    remainingBudgetCard: 'उर्वरित बजेट',
+    topCategoryCard: 'सर्वोच्च श्रेणी',
+    remainingWord: 'शिल्लक',
+    overWord: 'जास्त!',
+  },
+  'ta-IN': {
+    hearGuideBtn: 'வழிகாட்டி கேளுங்கள்',
+    guideOnBtn: 'வழிகாட்டி ஆன்',
+    guideOffBtn: 'வழிகாட்டி ஆஃப்',
+    stopBtn: 'நிறுத்து',
+    listenBtn: 'கேளுங்கள்',
+    showAllBtn: 'அனைத்தும் காட்டு',
+    quickInputPlaceholder: 'கட்டளையைச் சொல்லவும் அல்லது தட்டச்சு செய்யவும்',
+    historyTitle: 'செலவு வரலாறு',
+    budgetsTitle: 'மாதாந்திர பட்ஜெட்',
+    reportsTitle: 'காட்சி அறிக்கைகள்',
+    readReportBtn: 'அறிக்கை வாசிக்கவும்',
+    stopReportBtn: 'வாசிப்பை நிறுத்து',
+    totalSpentCard: 'மொத்த செலவு',
+    remainingBudgetCard: 'மீதமுள்ள பட்ஜெட்',
+    topCategoryCard: 'அதிக செலவு வகை',
+    remainingWord: 'மீதம்',
+    overWord: 'அதிகம்!',
+  },
+  'te-IN': {
+    hearGuideBtn: 'గైడ్ వినండి',
+    guideOnBtn: 'గైడ్ ఆన్',
+    guideOffBtn: 'గైడ్ ఆఫ్',
+    stopBtn: 'ఆపు',
+    listenBtn: 'వినండి',
+    showAllBtn: 'అన్నీ చూపు',
+    quickInputPlaceholder: 'ఏదైనా కమాండ్ చెప్పండి లేదా టైప్ చేయండి',
+    historyTitle: 'ఖర్చు చరిత్ర',
+    budgetsTitle: 'నెలవారీ బడ్జెట్',
+    reportsTitle: 'దృశ్య నివేదికలు',
+    readReportBtn: 'నివేదిక వినిపించు',
+    stopReportBtn: 'చదవడం ఆపు',
+    totalSpentCard: 'మొత్తం ఖర్చు',
+    remainingBudgetCard: 'మిగిలిన బడ్జెట్',
+    topCategoryCard: 'అత్యధిక వర్గం',
+    remainingWord: 'మిగిలింది',
+    overWord: 'ఎక్కువ!',
+  },
+  'bn-IN': {
+    hearGuideBtn: 'গাইড শুনুন',
+    guideOnBtn: 'গাইড চালু',
+    guideOffBtn: 'গাইড বন্ধ',
+    stopBtn: 'থামুন',
+    listenBtn: 'শুনুন',
+    showAllBtn: 'সব দেখান',
+    quickInputPlaceholder: 'যেকোনো কমান্ড বলুন বা লিখুন',
+    historyTitle: 'খরচের ইতিহাস',
+    budgetsTitle: 'মাসিক বাজেট',
+    reportsTitle: 'ভিজ্যুয়াল রিপোর্ট',
+    readReportBtn: 'রিপোর্ট পড়ে শোনান',
+    stopReportBtn: 'পড়া বন্ধ করুন',
+    totalSpentCard: 'মোট খরচ',
+    remainingBudgetCard: 'বাকি বাজেট',
+    topCategoryCard: 'সর্বোচ্চ বিভাগ',
+    remainingWord: 'বাকি আছে',
+    overWord: 'বেশি!',
+  },
+  'kn-IN': {
+    hearGuideBtn: 'ಮಾರ್ಗದರ್ಶಿ ಕೇಳಿ',
+    guideOnBtn: 'ಗೈಡ್ ಆನ್',
+    guideOffBtn: 'ಗೈಡ್ ಆಫ್',
+    stopBtn: 'ನಿಲ್ಲಿಸಿ',
+    listenBtn: 'ಕೇಳಿ',
+    showAllBtn: 'ಎಲ್ಲಾ ತೋರಿಸಿ',
+    quickInputPlaceholder: 'ಯಾವುದೇ ಆಜ್ಞೆಯನ್ನು ಹೇಳಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ',
+    historyTitle: 'ಖರ್ಚು ಇತಿಹಾಸ',
+    budgetsTitle: 'ತಿಂಗಳ ಬಜೆಟ್',
+    reportsTitle: 'ದೃಶ್ಯ ವರದಿಗಳು',
+    readReportBtn: 'ವರದಿ ಓದಿ ಹೇಳಿ',
+    stopReportBtn: 'ಓದುವುದನ್ನು ನಿಲ್ಲಿಸಿ',
+    totalSpentCard: 'ಒಟ್ಟು ಖರ್ಚು',
+    remainingBudgetCard: 'ಉಳಿದ ಬಜೆಟ್',
+    topCategoryCard: 'ಅಗ್ರ ವರ್ಗ',
+    remainingWord: 'ಉಳಿದಿದೆ',
+    overWord: 'ಹೆಚ್ಚಾಗಿದೆ!',
+  },
+  'ml-IN': {
+    hearGuideBtn: 'ഗൈഡ് കേൾക്കുക',
+    guideOnBtn: 'ഗൈഡ് ഓൺ',
+    guideOffBtn: 'ഗൈഡ് ഓഫ്',
+    stopBtn: 'നിർത്തുക',
+    listenBtn: 'കേൾക്കുക',
+    showAllBtn: 'എല്ലാം കാണിക്കുക',
+    quickInputPlaceholder: 'കമാൻഡ് പറയുക അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്യുക',
+    historyTitle: 'ചെലവ് ചരിത്രം',
+    budgetsTitle: 'മാസ ബജറ്റ്',
+    reportsTitle: 'വിഷ്വൽ റിപ്പോർട്ടുകൾ',
+    readReportBtn: 'റിപ്പോർട്ട് വായിക്കുക',
+    stopReportBtn: 'വായന നിർത്തുക',
+    totalSpentCard: 'ആകെ ചെലവ്',
+    remainingBudgetCard: 'ബാക്കി ബജറ്റ്',
+    topCategoryCard: 'കൂടുതൽ ചെലവ് വിഭാഗം',
+    remainingWord: 'ബാക്കിയുണ്ട്',
+    overWord: 'കൂടുതലാണ്!',
+  },
+  'pa-IN': {
+    hearGuideBtn: 'ਗਾਈਡ ਸੁਣੋ',
+    guideOnBtn: 'ਗਾਈਡ ਚਾਲੂ',
+    guideOffBtn: 'ਗਾਈਡ ਬੰਦ',
+    stopBtn: 'ਰੋਕੋ',
+    listenBtn: 'ਸੁਣੋ',
+    showAllBtn: 'ਸਭ ਦਿਖਾਓ',
+    quickInputPlaceholder: 'ਕੋਈ ਵੀ ਕਮਾਂਡ ਬੋਲੋ ਜਾਂ ਟਾਈਪ ਕਰੋ',
+    historyTitle: 'ਖਰਚ ਹਿਸਟਰੀ',
+    budgetsTitle: 'ਮਹੀਨਾਵਾਰ ਬਜਟ',
+    reportsTitle: 'ਵਿਜ਼ੂਅਲ ਰਿਪੋਰਟਾਂ',
+    readReportBtn: 'ਰਿਪੋਰਟ ਸੁਣਾਓ',
+    stopReportBtn: 'ਪੜ੍ਹਨਾ ਬੰਦ ਕਰੋ',
+    totalSpentCard: 'ਕੁੱਲ ਖਰਚ',
+    remainingBudgetCard: 'ਬਾਕੀ ਬਜਟ',
+    topCategoryCard: 'ਸਿਖਰ ਸ਼੍ਰੇਣੀ',
+    remainingWord: 'ਬਾਕੀ ਹੈ',
+    overWord: 'ਵੱਧ!',
+  },
+};
+
+export function getLocaleMessages(locale: SpeechLocale = 'hi-IN'): FullLocaleMessages {
+  const base = LOCALE_MESSAGES[locale] ?? LOCALE_MESSAGES['hi-IN'];
+  const ui = UI_LABELS[locale] ?? UI_LABELS['hi-IN'];
+  return { ...base, ...ui };
 }
 
 const LOGIN_HINGLISH_TO_EN: Array<[string, string]> = [

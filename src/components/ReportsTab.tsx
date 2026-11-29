@@ -30,6 +30,7 @@ export function ReportsTab({
   onSpeakSequence,
   onStopSpeaking,
 }: ReportsTabProps) {
+  const msgs = getLocaleMessages(locale);
   const [activeSegmentId, setActiveSegmentId] = useState<string | null>(null);
   const lastHandledTriggerRef = useRef(0);
 
@@ -181,10 +182,10 @@ export function ReportsTab({
       >
         <div>
           <h2 style={{ margin: 0, fontSize: '24px', fontWeight: 800 }}>
-            Visual Reports (Kharch ki Report)
+            {msgs.reportsTitle}
           </h2>
           <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)' }}>
-            Tap &ldquo;Report Suna Do&rdquo; to hear your breakdown with live segment highlighting.
+            {msgs.tabGuides.reports.shortHint}
           </p>
         </div>
 
@@ -195,7 +196,7 @@ export function ReportsTab({
           onClick={handleReadReportAloud}
         >
           {isSpeaking ? <VolumeX size={24} aria-hidden="true" /> : <Volume2 size={24} aria-hidden="true" />}
-          {isSpeaking ? 'Rokein (Stop Reading)' : 'Report Suna Do (Read Aloud)'}
+          {isSpeaking ? msgs.stopReportBtn : msgs.readReportBtn}
         </button>
       </div>
 
@@ -216,7 +217,7 @@ export function ReportsTab({
           }}
         >
           <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-secondary)' }}>
-            Total Spent (Kul Kharch)
+            {msgs.totalSpentCard}
           </div>
           <div className="currency-lg" style={{ marginTop: '6px' }}>
             {formatINR(monthTotal)}
@@ -237,7 +238,7 @@ export function ReportsTab({
               color: remainingBudget < 0 ? 'var(--red)' : 'var(--emerald-dark)',
             }}
           >
-            Remaining Budget (Bacha Budget)
+            {msgs.remainingBudgetCard}
           </div>
           <div className="currency-lg" style={{ marginTop: '6px' }}>
             {remainingBudget >= 0 ? formatINR(remainingBudget) : `-${formatINR(Math.abs(remainingBudget))}`}
@@ -252,7 +253,7 @@ export function ReportsTab({
           }}
         >
           <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-secondary)' }}>
-            Top Category (Sabse Zyada)
+            {msgs.topCategoryCard}
           </div>
           <div className="currency-lg" style={{ marginTop: '6px', fontSize: '26px' }}>
             {topCategory ? `${topCategory.category} (${formatINR(topCategory.amount)})` : 'No Spend Yet'}

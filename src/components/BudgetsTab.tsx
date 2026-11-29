@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { AlertTriangle, Minus, Plus, PlusCircle, Repeat, Zap } from 'lucide-react';
 import { CATEGORIES, CATEGORY_META } from '../constants';
-import type { Category, QueryAnswer, RecurringExpense, Transaction } from '../types';
+import type { Category, QueryAnswer, RecurringExpense, SpeechLocale, Transaction } from '../types';
 import { getMonthCategorySpend } from '../utils/budgetAndQueries';
 import { formatINR } from '../utils/dateUtils';
+import { getLocaleMessages } from '../utils/i18n';
 
 interface BudgetsTabProps {
   transactions: Transaction[];
   budgets: Record<Category, number>;
   recurring: RecurringExpense[];
+  locale?: SpeechLocale;
   highlightedCategory?: Category | null;
   budgetAnswer?: QueryAnswer | null;
   onClearAnswer?: () => void;
@@ -21,6 +23,7 @@ export function BudgetsTab({
   transactions,
   budgets,
   recurring,
+  locale = 'hi-IN',
   highlightedCategory,
   budgetAnswer,
   onClearAnswer,
@@ -28,6 +31,7 @@ export function BudgetsTab({
   onLogRecurring,
   onAddRecurring,
 }: BudgetsTabProps) {
+  const msgs = getLocaleMessages(locale);
   const [showAddRecurring, setShowAddRecurring] = useState(false);
   const [recLabel, setRecLabel] = useState('');
   const [recAmount, setRecAmount] = useState('');
@@ -90,7 +94,7 @@ export function BudgetsTab({
       <section aria-label="Monthly Category Budgets">
         <div style={{ marginBottom: '12px' }}>
           <h2 style={{ margin: 0, fontSize: '24px', fontWeight: 800 }}>
-            Monthly Budgets (Mahine ka Budget)
+            {msgs.budgetsTitle}
           </h2>
           <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)' }}>
             Amber warning at <strong>80%</strong> • Red alert at <strong>100%+</strong>
@@ -208,8 +212,8 @@ export function BudgetsTab({
                   </div>
                   <span style={{ fontSize: '16px', fontWeight: 700, color: statusColor }}>
                     {limit - spent >= 0
-                      ? `${formatINR(limit - spent)} bacha hai`
-                      : `${formatINR(spent - limit)} zyada!`}
+                      ? `${formatINR(limit - spent)} ${msgs.remainingWord}`
+                      : `${formatINR(spent - limit)} ${msgs.overWord}`}
                   </span>
                 </div>
 

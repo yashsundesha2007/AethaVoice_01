@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Calendar, Check, Edit3, PlusCircle, RotateCcw, Search, Send, Trash2, Volume2, X } from 'lucide-react';
 import { CATEGORIES, CATEGORY_META } from '../constants';
-import type { CashflowSummary, Category, HistoryTimeRange, Transaction } from '../types';
+import type { CashflowSummary, Category, HistoryTimeRange, SpeechLocale, Transaction } from '../types';
 import { formatDisplayDate, formatINR, getTodayISO, isDateInHistoryRange } from '../utils/dateUtils';
+import { getLocaleMessages } from '../utils/i18n';
 
 interface HistoryTabProps {
   transactions: Transaction[];
   timeRange: HistoryTimeRange;
   selectedCategory: Category | 'All';
   cashflowSummary: CashflowSummary | null;
+  locale?: SpeechLocale;
   onChangeTimeRange: (range: HistoryTimeRange) => void;
   onChangeCategory: (category: Category | 'All') => void;
   onSpeakText: (text: string) => void;
@@ -24,6 +26,7 @@ export function HistoryTab({
   timeRange,
   selectedCategory,
   cashflowSummary,
+  locale = 'hi-IN',
   onChangeTimeRange,
   onChangeCategory,
   onSpeakText,
@@ -33,6 +36,7 @@ export function HistoryTab({
   onAddManualTransaction,
   onResetSampleData,
 }: HistoryTabProps) {
+  const msgs = getLocaleMessages(locale);
   const [search, setSearch] = useState('');
   const [customDaysInput, setCustomDaysInput] = useState(
     timeRange.kind === 'last_n_days' ? String(timeRange.days) : '10',
@@ -164,7 +168,9 @@ export function HistoryTab({
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '17px', fontWeight: 800, color: 'var(--emerald-dark)' }}>
                 <Calendar size={20} aria-hidden="true" />
                 <span>
-                  Cashflow: {cashflowSummary.label} ({cashflowSummary.hindiLabel})
+                  {locale === 'hi-IN'
+                    ? `Cashflow: ${cashflowSummary.label} (${cashflowSummary.hindiLabel})`
+                    : `Cash Flow: ${cashflowSummary.label}`}
                 </span>
               </div>
               <div className="currency-lg" style={{ marginTop: '6px' }}>
@@ -175,7 +181,7 @@ export function HistoryTab({
               </div>
               {cashflowSummary.startISO && cashflowSummary.endISO && (
                 <div style={{ fontSize: '15px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                  Period: {cashflowSummary.startISO} to {cashflowSummary.endISO} • {cashflowSummary.count}{' '}
+                  {cashflowSummary.startISO} to {cashflowSummary.endISO} • {cashflowSummary.count}{' '}
                   {cashflowSummary.count === 1 ? 'entry' : 'entries'}
                 </div>
               )}
@@ -189,7 +195,7 @@ export function HistoryTab({
                 onClick={() => onSpeakText(cashflowSummary.spokenText)}
               >
                 <Volume2 size={20} aria-hidden="true" />
-                Sunein
+                {msgs.listenBtn}
               </button>
               <button
                 type="button"
@@ -197,7 +203,7 @@ export function HistoryTab({
                 style={{ minHeight: '48px' }}
                 onClick={() => onChangeTimeRange({ kind: 'all' })}
               >
-                Show All
+                {msgs.showAllBtn}
               </button>
             </div>
           </div>
@@ -208,7 +214,7 @@ export function HistoryTab({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <div>
             <h2 style={{ margin: 0, fontSize: '24px', fontWeight: 800 }}>
-              Expense History (Hisab Kitaab)
+              {msgs.historyTitle}
             </h2>
             <div style={{ fontSize: '17px', color: 'var(--text-secondary)', fontWeight: 600 }}>
               Showing {filtered.length} entries • Total: <strong>{formatINR(filteredTotal)}</strong>

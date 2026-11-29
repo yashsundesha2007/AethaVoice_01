@@ -191,7 +191,7 @@ export function VoiceGuideBar({
               onClick={onSpeakGuide}
             >
               <HelpCircle size={18} aria-hidden="true" />
-              Guide Suno
+              {msgs.hearGuideBtn}
             </button>
 
             <button
@@ -202,7 +202,7 @@ export function VoiceGuideBar({
               aria-pressed={voiceGuideEnabled}
             >
               {voiceGuideEnabled ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
-              {voiceGuideEnabled ? 'Guide ON' : 'Guide OFF'}
+              {voiceGuideEnabled ? msgs.guideOnBtn : msgs.guideOffBtn}
             </button>
 
             {isSpeaking && (
@@ -212,7 +212,7 @@ export function VoiceGuideBar({
                 style={{ minHeight: '44px', padding: '6px 12px', fontSize: '16px' }}
                 onClick={onStopSpeaking}
               >
-                Stop
+                {msgs.stopBtn}
               </button>
             )}
           </div>
@@ -243,7 +243,7 @@ export function VoiceGuideBar({
                 type="text"
                 className="input-lg"
                 style={{ minHeight: '46px', padding: '6px 12px', fontSize: '16px' }}
-                placeholder='Say or type any step (e.g. "Food budget 5000 karo", "Doodh log karo", "Home kholo")'
+                placeholder={msgs.quickInputPlaceholder}
                 aria-label="Global voice guide command"
                 value={quickCmd}
                 onChange={(e) => setQuickCmd(e.target.value)}

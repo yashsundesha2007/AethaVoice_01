@@ -98,11 +98,6 @@ export function App() {
   const [forgotConfirmPin, setForgotConfirmPin] = useState('');
   const [forgotSuccessMsg, setForgotSuccessMsg] = useState<string | null>(null);
 
-  const cashflowSummary = useMemo<CashflowSummary | null>(() => {
-    if (historyTimeRange.kind === 'all') return null;
-    return computeTimeRangeCashflow(userData.transactions, historyTimeRange);
-  }, [userData.transactions, historyTimeRange]);
-
   // Refs for stable voice callbacks
   const pendingRef = useRef<PendingExpense[]>([]);
   const userDataRef = useRef<UserData>(userData);
@@ -172,11 +167,6 @@ export function App() {
       saveUserData(profile.id, userData);
     }
   }, [profile, userData]);
-
-  const activeAlerts = useMemo(
-    () => evaluateBudgetAlerts(userData.transactions, userData.budgets),
-    [userData.transactions, userData.budgets],
-  );
 
   const todayTotal = useMemo(
     () => getTodayTotalSpend(userData.transactions),
@@ -1196,6 +1186,28 @@ export function App() {
     voiceStopSpeakRef.current = voice.stopSpeaking;
   }, [voice.recognitionLang, voice.speak, voice.stopSpeaking]);
 
+  const cashflowSummary = useMemo<CashflowSummary | null>(() => {
+    if (historyTimeRange.kind === 'all') return null;
+    return computeTimeRangeCashflow(
+      userData.transactions,
+      historyTimeRange,
+      undefined,
+      voice.recognitionLang,
+    );
+  }, [userData.transactions, historyTimeRange, voice.recognitionLang]);
+
+  const activeAlerts = useMemo(
+    () =>
+      evaluateBudgetAlerts(
+        userData.transactions,
+        userData.budgets,
+        undefined,
+        undefined,
+        voice.recognitionLang,
+      ),
+    [userData.transactions, userData.budgets, voice.recognitionLang],
+  );
+
   // Automatically greet user when opening the tab
   const didGreetOnMountRef = useRef(false);
   useEffect(() => {
@@ -1622,6 +1634,7 @@ export function App() {
             timeRange={historyTimeRange}
             selectedCategory={historyCategoryFilter}
             cashflowSummary={cashflowSummary}
+            locale={voice.recognitionLang}
             onChangeTimeRange={(range) => setHistoryTimeRange(range)}
             onChangeCategory={(cat) => setHistoryCategoryFilter(cat)}
             onSpeakText={(txt) => voice.speak(txt)}
@@ -1648,6 +1661,7 @@ export function App() {
             transactions={userData.transactions}
             budgets={userData.budgets}
             recurring={userData.recurring}
+            locale={voice.recognitionLang}
             highlightedCategory={highlightedBudgetCategory}
             budgetAnswer={budgetQueryAnswer}
             onClearAnswer={() => {
