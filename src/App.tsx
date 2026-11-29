@@ -1342,12 +1342,13 @@ export function App() {
   ];
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'transparent' }}>
       {/* Top Accessible Header */}
       <header
         style={{
-          background: '#FFFFFF',
-          borderBottom: '2px solid var(--border-color)',
+          background: 'rgba(13, 22, 36, 0.94)',
+          backdropFilter: 'blur(10px)',
+          borderBottom: '2px solid rgba(245, 196, 81, 0.32)',
           padding: '12px 20px',
           position: 'sticky',
           top: 0,
@@ -1368,23 +1369,29 @@ export function App() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <div
               style={{
-                width: '46px',
-                height: '46px',
-                borderRadius: '14px',
-                background: 'var(--emerald)',
-                color: '#FFFFFF',
+                width: '50px',
+                height: '50px',
+                borderRadius: '999px',
+                border: '2px solid var(--gold)',
+                overflow: 'hidden',
+                background: '#050910',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                boxShadow: '0 0 14px rgba(245, 196, 81, 0.28)',
               }}
             >
-              <Mic size={24} aria-hidden="true" />
+              <img
+                src="./arthavoice-logo.jpg"
+                alt="ArthaVoice Logo"
+                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              />
             </div>
             <div>
-              <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, lineHeight: 1.15 }}>
+              <h1 style={{ margin: 0, fontSize: '23px', fontWeight: 800, lineHeight: 1.15, color: 'var(--text-primary)' }}>
                 ArthaVoice
               </h1>
-              <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--emerald-dark)' }}>
+              <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--gold)' }}>
                 Speak your money. In your words.
               </div>
             </div>

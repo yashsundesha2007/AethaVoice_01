@@ -308,7 +308,7 @@ export function HistoryTab({
         <div style={{ position: 'relative' }}>
           <Search
             size={22}
-            color="#475569"
+            color="var(--text-secondary)"
             aria-hidden="true"
             style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)' }}
           />

@@ -141,18 +141,18 @@ export function VoiceHomeTab({
                   padding: '16px 18px',
                   borderRadius: '16px',
                   background: isRed ? 'var(--red-light)' : 'var(--amber-light)',
-                  border: `2px solid ${isRed ? '#DC2626' : '#D97706'}`,
-                  color: '#0F172A',
+                  border: `2px solid ${isRed ? 'var(--red)' : 'var(--gold)'}`,
+                  color: 'var(--text-primary)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1 }}>
                   <AlertTriangle
                     size={28}
-                    color={isRed ? '#DC2626' : '#D97706'}
+                    color={isRed ? '#F87171' : '#F5C451'}
                     aria-hidden="true"
                   />
                   <div>
-                    <div style={{ fontWeight: 800, fontSize: '19px', color: isRed ? '#991B1B' : '#92400E' }}>
+                    <div style={{ fontWeight: 800, fontSize: '19px', color: isRed ? 'var(--red)' : 'var(--gold)' }}>
                       {isRed ? 'Budget Exceeded Alert' : '80%+ Budget Warning'}
                     </div>
                     <div style={{ fontWeight: 600 }}>{alert.bannerText}</div>
@@ -213,7 +213,7 @@ export function VoiceHomeTab({
             style={{
               padding: '6px 14px',
               borderRadius: '999px',
-              background: '#FFFFFF',
+              background: 'var(--bg-subtle)',
               border: '2px solid var(--emerald)',
               color: 'var(--emerald-dark)',
               fontSize: '16px',
@@ -267,9 +267,9 @@ export function VoiceHomeTab({
                 borderRadius: '999px',
                 background: isListening
                   ? noiseLevel === 'loud'
-                    ? '#D97706'
-                    : '#059669'
-                  : '#CBD5E1',
+                    ? '#F5C451'
+                    : '#10B981'
+                  : '#334B6E',
                 transition: 'height 80ms linear',
               }}
             />
@@ -312,7 +312,7 @@ export function VoiceHomeTab({
               borderRadius: '14px',
               padding: '12px 16px',
               fontWeight: 600,
-              color: '#92400E',
+              color: 'var(--gold)',
             }}
           >
             {micError}
@@ -343,8 +343,8 @@ export function VoiceHomeTab({
           aria-live="polite"
           aria-label="Conversation Transcript"
           style={{
-            borderColor: noiseWarning ? '#D97706' : 'var(--border-color)',
-            background: noiseWarning ? 'var(--amber-light)' : '#FFFFFF',
+            borderColor: noiseWarning ? 'var(--gold)' : 'var(--border-color)',
+            background: noiseWarning ? 'var(--amber-light)' : 'var(--bg-card)',
             display: 'flex',
             flexDirection: 'column',
             gap: '12px',
@@ -388,7 +388,7 @@ export function VoiceHomeTab({
           {assistantMessage && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
-                <Volume2 size={24} color={noiseWarning ? '#D97706' : '#059669'} aria-hidden="true" />
+                <Volume2 size={24} color={noiseWarning ? '#F5C451' : '#34D399'} aria-hidden="true" />
                 <span style={{ fontSize: '20px', fontWeight: 700 }}>{assistantMessage}</span>
               </div>
               <button
@@ -411,8 +411,8 @@ export function VoiceHomeTab({
           aria-label="Query Answer"
           style={{
             borderColor: 'var(--emerald)',
-            background: '#FFFFFF',
-            boxShadow: '0 0 0 4px rgba(5, 150, 105, 0.14)',
+            background: 'var(--bg-card)',
+            boxShadow: '0 0 0 4px rgba(16, 185, 129, 0.16)',
           }}
         >
           <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--emerald-dark)' }}>
@@ -603,7 +603,7 @@ export function VoiceHomeTab({
       {/* Accessible Type / Try Spoken Command Bar */}
       <section className="card" aria-label="Type or Try Voice Phrase">
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', fontWeight: 800 }}>
-          <MessageSquareText size={22} color="#059669" aria-hidden="true" />
+          <MessageSquareText size={22} color="#34D399" aria-hidden="true" />
           <span>Speak via Text / Quick Voice Phrases (Quiet Room Mode)</span>
         </div>
 

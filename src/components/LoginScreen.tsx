@@ -301,31 +301,36 @@ export function LoginScreen({
         alignItems: 'center',
         justifyContent: 'center',
         padding: '24px 16px',
-        background: 'var(--bg-page)',
+        background: 'transparent',
       }}
     >
       <div style={{ width: '100%', maxWidth: '540px' }}>
         <header style={{ textAlign: 'center', marginBottom: '20px' }}>
           <div
             style={{
-              width: '76px',
-              height: '76px',
-              borderRadius: '24px',
-              background: 'var(--emerald)',
-              color: '#FFFFFF',
+              width: '104px',
+              height: '104px',
+              borderRadius: '999px',
+              border: '3px solid var(--gold)',
+              overflow: 'hidden',
+              background: '#050910',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               marginBottom: '12px',
-              boxShadow: 'var(--shadow-md)',
+              boxShadow: '0 0 26px rgba(245, 196, 81, 0.32), var(--shadow-md)',
             }}
           >
-            <Mic size={38} aria-hidden="true" />
+            <img
+              src="./arthavoice-logo.jpg"
+              alt="ArthaVoice Logo"
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            />
           </div>
-          <h1 style={{ margin: 0, fontSize: '32px', fontWeight: 800, color: 'var(--text-primary)' }}>
+          <h1 style={{ margin: 0, fontSize: '34px', fontWeight: 800, color: 'var(--text-primary)' }}>
             ArthaVoice
           </h1>
-          <p style={{ margin: '6px 0 0', fontSize: '20px', fontWeight: 600, color: 'var(--emerald-dark)' }}>
+          <p style={{ margin: '6px 0 0', fontSize: '20px', fontWeight: 700, color: 'var(--gold)' }}>
             Speak your money. In your words.
           </p>
         </header>
@@ -337,7 +342,10 @@ export function LoginScreen({
           style={{
             marginBottom: '16px',
             borderColor: isMicMuted && isAssistantMuted ? 'var(--border-color)' : 'var(--emerald)',
-            background: isMicMuted && isAssistantMuted ? 'var(--bg-subtle)' : 'var(--emerald-light)',
+            background:
+              isMicMuted && isAssistantMuted
+                ? 'var(--bg-subtle)'
+                : 'linear-gradient(135deg, rgba(2, 132, 199, 0.14) 0%, rgba(16, 185, 129, 0.14) 100%)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
@@ -357,8 +365,12 @@ export function LoginScreen({
                 height: '78px',
                 minWidth: '78px',
                 borderRadius: '999px',
-                border: '3px solid #FFFFFF',
-                background: isMicMuted ? '#64748B' : isListening ? 'var(--red)' : 'var(--emerald)',
+                border: '3px solid var(--gold)',
+                background: isMicMuted
+                  ? '#475569'
+                  : isListening
+                    ? 'var(--red-solid)'
+                    : 'var(--brand-gradient)',
                 color: '#FFFFFF',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -536,7 +548,7 @@ export function LoginScreen({
                         htmlFor="forgot-mobile"
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
                       >
-                        <Phone size={20} color="#059669" aria-hidden="true" />
+                        <Phone size={20} color="#34D399" aria-hidden="true" />
                         1. Registered Mobile Number (10 Digits)
                       </label>
                       <input
@@ -583,7 +595,7 @@ export function LoginScreen({
                         htmlFor="forgot-email"
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
                       >
-                        <Mail size={20} color="#059669" aria-hidden="true" />
+                        <Mail size={20} color="#34D399" aria-hidden="true" />
                         2. Registered Email Address (For Verification OTP)
                       </label>
                       <input
@@ -627,7 +639,7 @@ export function LoginScreen({
                             marginTop: '10px',
                             padding: '8px 12px',
                             borderRadius: '10px',
-                            background: '#FFFFFF',
+                            background: 'var(--bg-card)',
                             border: '2px dashed var(--emerald)',
                             display: 'inline-block',
                             fontSize: '20px',
@@ -646,7 +658,7 @@ export function LoginScreen({
                         htmlFor="forgot-otp-input"
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
                       >
-                        <KeyRound size={20} color="#059669" aria-hidden="true" />
+                        <KeyRound size={20} color="#34D399" aria-hidden="true" />
                         1. Enter 6-Digit Email OTP
                       </label>
                       <input
@@ -674,7 +686,7 @@ export function LoginScreen({
                         htmlFor="forgot-new-pin"
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
                       >
-                        <ShieldCheck size={20} color="#059669" aria-hidden="true" />
+                        <ShieldCheck size={20} color="#34D399" aria-hidden="true" />
                         2. New 4-Digit PIN
                       </label>
                       <div style={{ display: 'flex', gap: '10px' }}>
@@ -711,7 +723,7 @@ export function LoginScreen({
                         htmlFor="forgot-confirm-pin"
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
                       >
-                        <ShieldCheck size={20} color="#059669" aria-hidden="true" />
+                        <ShieldCheck size={20} color="#34D399" aria-hidden="true" />
                         3. Confirm New 4-Digit PIN
                       </label>
                       <input
@@ -763,7 +775,7 @@ export function LoginScreen({
                     htmlFor="login-mobile"
                     style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
                   >
-                    <Phone size={20} color="#059669" aria-hidden="true" />
+                    <Phone size={20} color="#34D399" aria-hidden="true" />
                     1. Mobile Number (10 Digits)
                   </label>
                   <input
@@ -799,7 +811,7 @@ export function LoginScreen({
                       htmlFor="login-pin"
                       style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}
                     >
-                      <ShieldCheck size={20} color="#059669" aria-hidden="true" />
+                      <ShieldCheck size={20} color="#34D399" aria-hidden="true" />
                       2. 4-Digit PIN
                     </label>
                     {isExistingUser && (
@@ -875,7 +887,7 @@ export function LoginScreen({
                         htmlFor="login-name"
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
                       >
-                        <User size={20} color="#059669" aria-hidden="true" />
+                        <User size={20} color="#34D399" aria-hidden="true" />
                         3. Your Name (Aapka Naam)
                       </label>
                       <input
@@ -897,7 +909,7 @@ export function LoginScreen({
                         htmlFor="login-email"
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
                       >
-                        <Mail size={20} color="#059669" aria-hidden="true" />
+                        <Mail size={20} color="#34D399" aria-hidden="true" />
                         4. Email Address (For New User OTP)
                       </label>
                       <input
@@ -939,7 +951,7 @@ export function LoginScreen({
                           display: 'inline-block',
                           padding: '2px 12px',
                           borderRadius: '10px',
-                          background: '#FFFFFF',
+                          background: 'var(--bg-card)',
                           border: '2px solid var(--emerald)',
                           fontSize: '24px',
                           letterSpacing: '0.16em',
@@ -962,7 +974,7 @@ export function LoginScreen({
                     htmlFor="login-otp"
                     style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}
                   >
-                    <KeyRound size={20} color="#059669" aria-hidden="true" />
+                    <KeyRound size={20} color="#34D399" aria-hidden="true" />
                     5. Enter 6-Digit Email OTP
                   </label>
                   <input
@@ -1073,7 +1085,7 @@ export function LoginScreen({
                         )
                       }
                       style={{
-                        background: '#FFFFFF',
+                        background: 'var(--bg-card)',
                         border: '2px solid var(--emerald)',
                         color: 'var(--emerald-dark)',
                         borderRadius: '10px',
@@ -1090,7 +1102,7 @@ export function LoginScreen({
                       type="button"
                       onClick={() => setActiveField((f) => (f === 'mobile' ? 'pin' : 'mobile'))}
                       style={{
-                        background: '#FFFFFF',
+                        background: 'var(--bg-card)',
                         border: '2px solid var(--emerald)',
                         color: 'var(--emerald-dark)',
                         borderRadius: '10px',

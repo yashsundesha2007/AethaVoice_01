@@ -76,7 +76,7 @@ export function VoiceGuideBar({
         style={{
           padding: '14px 18px',
           borderColor: isListening ? 'var(--red)' : 'var(--emerald)',
-          background: isListening ? '#FEF2F2' : '#FFFFFF',
+          background: isListening ? 'var(--red-light)' : 'var(--bg-card)',
           display: 'flex',
           flexDirection: 'column',
           gap: '12px',
@@ -109,8 +109,8 @@ export function VoiceGuideBar({
                   height: '68px',
                   minWidth: '68px',
                   borderRadius: '999px',
-                  border: '3px solid #FFFFFF',
-                  background: isMicMuted ? '#64748B' : isListening ? 'var(--red)' : 'var(--emerald)',
+                  border: '3px solid var(--gold)',
+                  background: isMicMuted ? '#475569' : isListening ? 'var(--red-solid)' : 'var(--brand-gradient)',
                   color: '#FFFFFF',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -271,9 +271,9 @@ export function VoiceGuideBar({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Trash2 size={24} color="#DC2626" aria-hidden="true" />
+            <Trash2 size={24} color="var(--red)" aria-hidden="true" />
             <div>
-              <div style={{ fontWeight: 800, fontSize: '19px', color: '#991B1B' }}>
+              <div style={{ fontWeight: 800, fontSize: '19px', color: 'var(--red)' }}>
                 Delete &ldquo;{pendingDeleteTx.item}&rdquo; ({formatINR(pendingDeleteTx.amount)})?
               </div>
               <div style={{ fontSize: '16px', fontWeight: 600 }}>

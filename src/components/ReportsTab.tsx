@@ -268,7 +268,7 @@ export function ReportsTab({
                   cy="110"
                   r="82"
                   fill="none"
-                  stroke="#E2E8F0"
+                  stroke="#1E293B"
                   strokeWidth="30"
                 />
                 {donutSlices.map((slice) => {
@@ -419,7 +419,7 @@ export function ReportsTab({
                       maxWidth: '42px',
                       height: `${heightPct}%`,
                       borderRadius: '10px 10px 4px 4px',
-                      background: day.isToday ? 'var(--emerald)' : '#0284C7',
+                      background: day.isToday ? 'var(--brand-gradient)' : '#0284C7',
                       transition: 'height 0.25s ease',
                     }}
                   />

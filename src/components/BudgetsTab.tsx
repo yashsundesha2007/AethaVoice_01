@@ -115,12 +115,16 @@ export function BudgetsTab({
             const isWarning = !isExceeded && pct >= 80;
 
             const isHighlighted = highlightedCategory === cat;
-            const statusColor = isExceeded ? '#DC2626' : isWarning ? '#D97706' : '#059669';
-            const cardBg = isExceeded ? '#FEF2F2' : isWarning ? '#FFFBEB' : '#FFFFFF';
-            const cardBorder = isExceeded
-              ? '#DC2626'
+            const statusColor = isExceeded ? 'var(--red)' : isWarning ? 'var(--gold)' : '#34D399';
+            const cardBg = isExceeded
+              ? 'var(--red-light)'
               : isWarning
-                ? '#D97706'
+                ? 'var(--amber-light)'
+                : 'var(--bg-card)';
+            const cardBorder = isExceeded
+              ? 'var(--red)'
+              : isWarning
+                ? 'var(--gold)'
                 : isHighlighted
                   ? 'var(--emerald)'
                   : 'var(--border-color)';
@@ -154,7 +158,7 @@ export function BudgetsTab({
                       gap: '6px',
                       padding: '4px 12px',
                       borderRadius: '999px',
-                      background: '#FFFFFF',
+                      background: 'var(--bg-subtle)',
                       border: `2px solid ${statusColor}`,
                       color: statusColor,
                       fontWeight: 800,
@@ -177,9 +181,9 @@ export function BudgetsTab({
                     width: '100%',
                     height: '18px',
                     borderRadius: '999px',
-                    background: '#E2E8F0',
+                    background: 'var(--bg-subtle)',
                     overflow: 'hidden',
-                    border: '1px solid #CBD5E1',
+                    border: '1px solid var(--border-color)',
                   }}
                 >
                   <div
@@ -256,7 +260,7 @@ export function BudgetsTab({
       <section className="card" aria-label="1-Tap Recurring Expenses">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Repeat size={24} color="#059669" aria-hidden="true" />
+            <Repeat size={24} color="#34D399" aria-hidden="true" />
             <div>
               <h2 style={{ margin: 0, fontSize: '23px', fontWeight: 800 }}>
                 1-Tap Recurring Expenses (Rozana / Mahine ke Kharch)
