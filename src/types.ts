@@ -13,7 +13,7 @@ export type DetectedLanguage =
   | 'Gujarati'
   | 'Rajasthani';
 
-export type TabId = 'home' | 'history' | 'budgets' | 'reports';
+export type TabId = 'home' | 'history' | 'budgets' | 'reports' | 'settings';
 
 export interface Transaction {
   id: string;

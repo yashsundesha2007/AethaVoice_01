@@ -29,6 +29,12 @@ export function getTabGuidePrompt(tab: TabId): { shortHint: string; spokenGuide:
         spokenGuide:
           'Reports khul gayi hai. Poori report sunne ke liye Report suna do bolein, ya Home kholo bolein.',
       };
+    case 'settings':
+      return {
+        shortHint: 'Edit your name, email, mobile number, change 4-digit PIN, or adjust voice settings.',
+        spokenGuide:
+          'Settings khul gayi hai. Yahan aap apna naam, email, mobile number aur 4-digit PIN badal sakte hain.',
+      };
   }
 }
 

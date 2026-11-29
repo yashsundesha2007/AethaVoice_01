@@ -5,9 +5,11 @@ import {
   evaluateBudgetAlerts,
 } from './budgetAndQueries';
 import {
+  changeAccountPin,
   getAccountSummaryByMobile,
   loginWithMobilePin,
   resetAccountPin,
+  updateUserProfile,
 } from './storage';
 import {
   normalizeNumberWords,
@@ -544,6 +546,31 @@ describe('budgetAndQueries', () => {
 
       const newPinSuccess = loginWithMobilePin('9876543210', '5678');
       expect(newPinSuccess.ok).toBe(true);
+
+      // Settings: update profile attributes (name, email, mobile number) and change PIN
+      expect(parseVoiceInput('Settings kholo')).toMatchObject({ kind: 'navigate', tab: 'settings' });
+      expect(parseVoiceInput('Open profile')).toMatchObject({ kind: 'navigate', tab: 'settings' });
+
+      const wrongCurrentPin = changeAccountPin('9876543210', '0000', '9999');
+      expect(wrongCurrentPin.ok).toBe(false);
+
+      const changedPin = changeAccountPin('9876543210', '5678', '9999');
+      expect(changedPin.ok).toBe(true);
+
+      const updatedProfile = updateUserProfile('9876543210', {
+        name: 'Suresh Kumar',
+        email: 'sureshkumar@gmail.com',
+        mobile: '9988776655',
+      });
+      expect(updatedProfile.ok).toBe(true);
+      if (updatedProfile.ok) {
+        expect(updatedProfile.profile.name).toBe('Suresh Kumar');
+        expect(updatedProfile.profile.email).toBe('sureshkumar@gmail.com');
+        expect(updatedProfile.profile.mobile).toBe('9988776655');
+        expect(store.get('arthavoice_data_v1_user_9988776655')).toBeTruthy();
+        expect(store.get('arthavoice_data_v1_user_9876543210')).toBeUndefined();
+      }
+      expect(loginWithMobilePin('9988776655', '9999').ok).toBe(true);
     } finally {
       if (prevStorage) {
         Object.defineProperty(globalThis, 'localStorage', prevStorage);

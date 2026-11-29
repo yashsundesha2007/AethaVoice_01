@@ -991,9 +991,11 @@ export function parseVoiceInput(
       ? 'history'
       : /\b(report|reports|chart|charts)\b/.test(lower)
         ? 'reports'
-        : /\b(home|wapas)\b/.test(lower) && /\b(kholo|open|jao|chalo|go)\b/.test(lower)
-          ? 'home'
-          : null;
+        : /\b(settings|setting|profile|account)\b/.test(lower) && /\b(kholo|open|dikhao|show|dekho|tab|jao|chalo|go)\b/.test(lower)
+          ? 'settings'
+          : /\b(home|wapas)\b/.test(lower) && /\b(kholo|open|jao|chalo|go)\b/.test(lower)
+            ? 'home'
+            : null;
 
   if (navTab) {
     const readReport = navTab === 'reports' && /\b(suna|sunao|read|bol|speak|batao)\b/.test(lower);

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, History, LogOut, Mic, Wallet } from 'lucide-react';
+import { BarChart3, History, LogOut, Mic, Settings, Wallet } from 'lucide-react';
 import { BudgetsTab } from './components/BudgetsTab';
 import { HistoryTab } from './components/HistoryTab';
 import { LoginScreen } from './components/LoginScreen';
 import { ReportsTab } from './components/ReportsTab';
+import { SettingsTab } from './components/SettingsTab';
 import { VoiceGuideBar } from './components/VoiceGuideBar';
 import { VoiceHomeTab } from './components/VoiceHomeTab';
 import { useVoiceEngine } from './hooks/useVoiceEngine';
@@ -30,6 +31,7 @@ import {
 import { getTodayISO } from './utils/dateUtils';
 import { sendEmailOtp, verifyEmailOtp } from './utils/emailOtp';
 import {
+  changeAccountPin,
   createInitialUserData,
   getAccountSummaryByMobile,
   getStoredSession,
@@ -38,6 +40,7 @@ import {
   resetAccountPin,
   saveSession,
   saveUserData,
+  updateUserProfile,
   verifyMobilePinCredentials,
 } from './utils/storage';
 import {
@@ -1339,6 +1342,7 @@ export function App() {
     { id: 'history', label: 'History', icon: History },
     { id: 'budgets', label: 'Budgets', icon: Wallet },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
+    { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
   return (
@@ -1398,17 +1402,23 @@ export function App() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span
+            <button
+              type="button"
+              onClick={() => handleSelectTab('settings')}
+              title="Open Profile & Settings"
               style={{
                 padding: '6px 14px',
                 borderRadius: '999px',
-                background: 'var(--bg-subtle)',
+                background: activeTab === 'settings' ? 'var(--emerald-light)' : 'var(--bg-subtle)',
+                border: activeTab === 'settings' ? '1px solid var(--gold)' : '1px solid var(--border-color)',
+                color: 'var(--text-primary)',
                 fontWeight: 700,
                 fontSize: '16px',
+                cursor: 'pointer',
               }}
             >
               {profile.name}
-            </span>
+            </button>
             <button
               type="button"
               className="btn btn-secondary"
@@ -1425,14 +1435,14 @@ export function App() {
           </div>
         </div>
 
-        {/* 4 Functional Navigation Tabs */}
+        {/* 5 Functional Navigation Tabs */}
         <nav
           aria-label="Primary Navigation"
           style={{
             maxWidth: '1040px',
             margin: '12px auto 0',
             display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
             gap: '8px',
           }}
         >
@@ -1607,6 +1617,45 @@ export function App() {
             autoReadTrigger={autoReadTrigger}
             onSpeakSequence={voice.speakSequence}
             onStopSpeaking={voice.stopSpeaking}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsTab
+            key={profile.id}
+            profile={profile}
+            userData={userData}
+            voiceGuideEnabled={voiceGuideEnabled}
+            isMicMuted={voice.isMicMuted}
+            isAssistantMuted={voice.isAssistantMuted}
+            recognitionLang={voice.recognitionLang}
+            onToggleVoiceGuide={() => {
+              const next = !voiceGuideEnabled;
+              setVoiceGuideEnabled(next);
+              voice.speak(next ? 'Voice guide chalu ho gaya.' : 'Voice guide band kar diya.');
+            }}
+            onToggleMicMute={voice.toggleMicMute}
+            onToggleAssistantMute={voice.toggleAssistantMute}
+            onChangeRecognitionLang={voice.setRecognitionLang}
+            onUpdateProfile={(updates) => {
+              const res = updateUserProfile(profile.mobile, updates);
+              if (res.ok) {
+                setProfile(res.profile);
+              }
+              return res;
+            }}
+            onChangePin={(currentPin, newPin) => {
+              const res = changeAccountPin(profile.mobile, currentPin, newPin);
+              if (res.ok) {
+                setProfile(res.profile);
+              }
+              return res;
+            }}
+            onLogout={() => {
+              voice.stopListening();
+              voice.stopSpeaking();
+              handleLogout();
+            }}
           />
         )}
       </main>

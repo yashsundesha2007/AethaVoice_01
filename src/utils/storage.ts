@@ -206,6 +206,97 @@ export function resetAccountPin(
   return { ok: true, user: updated };
 }
 
+export function updateUserProfile(
+  currentMobile: string,
+  updates: { name: string; email?: string; mobile: string },
+): { ok: true; profile: UserProfile } | { ok: false; error: string } {
+  const oldMobile = currentMobile.replace(/\D/g, '');
+  const nextMobile = updates.mobile.replace(/\D/g, '');
+  const nextName = updates.name.trim();
+  const nextEmail = updates.email?.trim().toLowerCase() || '';
+
+  if (nextName.length < 2) {
+    return { ok: false, error: 'Name must be at least 2 characters.' };
+  }
+  if (nextMobile.length !== 10) {
+    return { ok: false, error: 'Please enter a valid 10-digit mobile number.' };
+  }
+  if (nextEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(nextEmail)) {
+    return { ok: false, error: 'Please enter a valid email address.' };
+  }
+
+  const accounts = readAccounts();
+  const existing = accounts[oldMobile];
+  if (!existing) {
+    return { ok: false, error: 'Account record not found.' };
+  }
+
+  if (nextMobile !== oldMobile && accounts[nextMobile]) {
+    return {
+      ok: false,
+      error: 'Another account already uses this 10-digit mobile number.',
+    };
+  }
+
+  const nextId = nextMobile === oldMobile ? existing.id : `user_${nextMobile}`;
+  const updatedProfile: UserProfile = {
+    ...existing,
+    id: nextId,
+    mobile: nextMobile,
+    name: nextName,
+    email: nextEmail || undefined,
+  };
+
+  if (nextMobile !== oldMobile) {
+    const oldDataRaw = localStorage.getItem(`${DATA_KEY_PREFIX}${existing.id}`);
+    if (oldDataRaw !== null && !localStorage.getItem(`${DATA_KEY_PREFIX}${nextId}`)) {
+      localStorage.setItem(`${DATA_KEY_PREFIX}${nextId}`, oldDataRaw);
+    }
+    localStorage.removeItem(`${DATA_KEY_PREFIX}${existing.id}`);
+    delete accounts[oldMobile];
+  }
+
+  accounts[nextMobile] = updatedProfile;
+  writeAccounts(accounts);
+  saveSession(updatedProfile);
+  return { ok: true, profile: updatedProfile };
+}
+
+export function changeAccountPin(
+  mobile: string,
+  currentPin: string,
+  newPin: string,
+): { ok: true; profile: UserProfile } | { ok: false; error: string } {
+  const cleanMobile = mobile.replace(/\D/g, '');
+  const cleanCurrent = currentPin.replace(/\D/g, '');
+  const cleanNew = newPin.replace(/\D/g, '');
+
+  if (cleanCurrent.length !== 4) {
+    return { ok: false, error: 'Please enter your current 4-digit PIN.' };
+  }
+  if (cleanNew.length !== 4) {
+    return { ok: false, error: 'New PIN must be exactly 4 digits.' };
+  }
+
+  const accounts = readAccounts();
+  const existing = accounts[cleanMobile];
+  if (!existing) {
+    return { ok: false, error: 'Account record not found.' };
+  }
+  if (existing.pin && existing.pin !== cleanCurrent) {
+    return { ok: false, error: 'Current PIN is incorrect (Galat purana PIN).' };
+  }
+
+  const updatedProfile: UserProfile = {
+    ...existing,
+    pin: cleanNew,
+  };
+  accounts[cleanMobile] = updatedProfile;
+  writeAccounts(accounts);
+  saveSession(updatedProfile);
+  return { ok: true, profile: updatedProfile };
+}
+
 export function verifyMobilePinCredentials(
   mobile: string,
   pin: string,
