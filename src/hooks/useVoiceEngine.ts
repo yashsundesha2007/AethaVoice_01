@@ -74,7 +74,7 @@ export interface SpeechSegment {
 }
 
 export interface UseVoiceEngineOptions {
-  onFinalTranscript: (transcript: string, avgAmbientRms: number) => void;
+  onFinalTranscript: (transcript: string, avgAmbientRms: number, alternatives?: string[]) => void;
   onLowClarity?: () => void;
 }
 
@@ -340,18 +340,34 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       recognition.lang = activeLang;
       recognition.continuous = false;
       recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
+      recognition.maxAlternatives = 5;
 
       recognition.onresult = (event) => {
         if (recognitionRef.current !== recognition) return;
         let fullCombined = '';
         let hasFinal = false;
+        const altPool: string[] = [];
         for (let i = 0; i < event.results.length; i++) {
           const res = event.results[i];
-          const text = res[0]?.transcript ?? '';
-          fullCombined += `${text} `;
+          const text = (res[0]?.transcript ?? '').trim();
+          if (text) {
+            if (!fullCombined) {
+              fullCombined = text;
+            } else if (text.toLowerCase().startsWith(fullCombined.toLowerCase())) {
+              // Android Chrome often emits overlapping cumulative segments across event.results
+              fullCombined = text;
+            } else if (!fullCombined.toLowerCase().endsWith(text.toLowerCase())) {
+              fullCombined = `${fullCombined} ${text}`;
+            }
+          }
           if (i >= event.resultIndex && res.isFinal) {
             hasFinal = true;
+            for (let a = 0; a < res.length; a++) {
+              const altText = (res[a]?.transcript ?? '').trim();
+              if (altText && !altPool.includes(altText)) {
+                altPool.push(altText);
+              }
+            }
           }
         }
 
@@ -368,7 +384,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
           const avgRms = samples.length > 0 ? samples.reduce((a, b) => a + b, 0) / samples.length : 0.05;
           stopAudioMonitor();
           setIsListening(false);
-          onFinalRef.current(trimmed, avgRms);
+          onFinalRef.current(trimmed, avgRms, altPool.length > 0 ? altPool : [trimmed]);
         }
       };
 
@@ -380,18 +396,19 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
           recognitionRef.current = null;
           stopAudioMonitor();
           setIsListening(false);
-          onFinalRef.current(pending, 0.05);
+          onFinalRef.current(pending, 0.05, [pending]);
           return;
         }
 
-        // On mobile phones, regional locales (e.g. gu-IN/mr-IN/ta-IN) may lack offline speech packs;
-        // automatically retry once with hi-IN or en-IN instead of failing silently on dashboard tabs.
+        // Only auto-fallback when a regional pack (e.g. gu-IN/ta-IN) isn't supported;
+        // never silently swap hi-IN <-> en-IN so the user's selected language stays predictable.
         if (
           allowLangFallback &&
-          (event.error === 'language-not-supported' ||
-            (mobile && event.error === 'service-not-allowed' && activeLang !== 'hi-IN'))
+          event.error === 'language-not-supported' &&
+          activeLang !== 'hi-IN' &&
+          activeLang !== 'en-IN'
         ) {
-          const fallbackLang: SpeechLocale = activeLang === 'hi-IN' ? 'en-IN' : 'hi-IN';
+          const fallbackLang: SpeechLocale = 'hi-IN';
           recognitionRef.current = null;
           startDelayTimerRef.current = window.setTimeout(() => {
             startDelayTimerRef.current = null;
@@ -497,10 +514,13 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       if (!voices.length) return null;
       const preferredCode = (langOverride ?? recognitionLang).toLowerCase();
       const preferredPrefix = preferredCode.split('-')[0];
+      const exactMatches = voices.filter((v) => v.lang.toLowerCase() === preferredCode);
+      const prefixMatches = voices.filter((v) => v.lang.toLowerCase().startsWith(preferredPrefix));
+      const pool = exactMatches.length > 0 ? exactMatches : prefixMatches;
+      if (pool.length === 0) return null;
       return (
-        voices.find((v) => v.lang.toLowerCase() === preferredCode) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith(preferredPrefix)) ||
-        null
+        pool.find((v) => /google|natural|swara|neerja|heera/i.test(v.name)) ||
+        pool[0]
       );
     },
     [recognitionLang],
@@ -521,9 +541,14 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
         // For hi-IN native Hindi voice (e.g. Google हिन्दी), convert any Latin/Hinglish tokens
         // (even in mixed Devanagari+Hinglish sentences like "शॉपिंग, 2000 rupaye") into Devanagari
         // so it never spells `R-U-P-A-Y-E` or `B-O-L-E-I-N` letter-by-letter.
+        // For en-IN native English voice, sanitize any stray Hinglish words into clean English.
         const cleaned = rawText.replace(/\bcashflow\b/gi, 'cash flow');
         const speechText =
-          targetLang === 'hi-IN' ? convertHinglishToDevanagari(cleaned) : cleaned;
+          targetLang === 'hi-IN'
+            ? convertHinglishToDevanagari(cleaned)
+            : targetLang === 'en-IN'
+              ? findEnglishSpeechMatch(cleaned)
+              : cleaned;
         const utt = new SpeechSynthesisUtterance(speechText);
         utt.voice = nativeVoice;
         utt.lang = nativeVoice.lang;

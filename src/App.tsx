@@ -882,42 +882,65 @@ export function App() {
   );
 
   const handleVoiceCommand = useCallback(
-    (transcript: string, avgRms = 0.05) => {
+    (transcript: string, avgRms = 0.05, alternatives?: string[]) => {
       if (!profileRef.current) {
         handleLoginVoiceInput(transcript);
         return;
       }
 
-      setLastTranscript(transcript);
       setNoiseWarning(false);
 
       // Extremely high ambient noise with very weak/short text guard
       if (avgRms > 0.38 && transcript.trim().split(/\s+/).length <= 1) {
+        setLastTranscript(transcript);
         handleLowClarity();
         return;
       }
 
       const awaiting = pendingRef.current.length > 0 || pendingDeleteRef.current !== null;
-      const parsed = parseVoiceInput(transcript, { awaitingConfirmation: awaiting });
+      let chosenTranscript = transcript;
+      let parsed = parseVoiceInput(transcript, { awaitingConfirmation: awaiting });
+      if (
+        (parsed.kind === 'unrecognized' || parsed.kind === 'unclear_noise') &&
+        alternatives &&
+        alternatives.length > 1
+      ) {
+        for (const alt of alternatives.slice(1)) {
+          const altParsed = parseVoiceInput(alt, { awaitingConfirmation: awaiting });
+          if (altParsed.kind !== 'unrecognized' && altParsed.kind !== 'unclear_noise') {
+            parsed = altParsed;
+            chosenTranscript = alt;
+            break;
+          }
+        }
+      }
+      setLastTranscript(chosenTranscript);
       setDetectedLanguage(parsed.language);
 
       // Pending voice delete confirmation takes precedence
       if (pendingDeleteRef.current) {
         const targetTx = pendingDeleteRef.current;
+        const activeLoc = recognitionLangRef.current;
         if (parsed.kind === 'confirm_yes') {
           setUserData((prev) => ({
             ...prev,
             transactions: prev.transactions.filter((t) => t.id !== targetTx.id),
           }));
           setPendingDeleteTx(null);
-          const msg = `${targetTx.item} delete ho gaya.`;
+          const msg =
+            activeLoc === 'hi-IN'
+              ? `${targetTx.item} delete ho gaya.`
+              : `${targetTx.item} deleted.`;
           setAssistantMessage(msg);
           voiceSpeakRef.current(msg);
           return;
         }
         if (parsed.kind === 'confirm_cancel' || parsed.kind === 'confirm_repeat') {
           setPendingDeleteTx(null);
-          const msg = 'Theek hai, entry surakshit hai.';
+          const msg =
+            activeLoc === 'hi-IN'
+              ? 'Theek hai, entry surakshit hai.'
+              : 'Okay, entry kept safely.';
           setAssistantMessage(msg);
           voiceSpeakRef.current(msg);
           return;
@@ -926,7 +949,9 @@ export function App() {
 
       if (parsed.kind === 'stop_speaking') {
         voiceStopSpeakRef.current();
-        setAssistantMessage('Bolna rok diya.');
+        setAssistantMessage(
+          recognitionLangRef.current === 'hi-IN' ? 'Bolna rok diya.' : 'Stopped speaking.',
+        );
         return;
       }
 
@@ -947,9 +972,12 @@ export function App() {
       }
 
       if (parsed.kind === 'logout') {
+        const activeLoc = recognitionLangRef.current;
         handleLogout();
         voiceSpeakRef.current(
-          'Logout ho gaya. Dobara login karne ke liye apna 10-digit mobile number bolein.',
+          activeLoc === 'hi-IN'
+            ? 'Logout ho gaya. Dobara login karne ke liye apna 10-digit mobile number bolein.'
+            : 'Logged out. Speak your 10-digit mobile number to log in again.',
         );
         return;
       }
@@ -1635,6 +1663,7 @@ export function App() {
         micError={voice.micError}
         onToggleMicMute={voice.toggleMicMute}
         onToggleAssistantMute={voice.toggleAssistantMute}
+        onChangeLocale={handleSelectLanguage}
         onStopSpeaking={voice.stopSpeaking}
         onSpeakGuide={() => {
           const guide = getTabGuidePrompt(activeTab, voice.recognitionLang);

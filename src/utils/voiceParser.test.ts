@@ -854,4 +854,29 @@ describe('budgetAndQueries', () => {
     expect(fullHeader).toContain('Sunday');
     expect(fullHeader).toContain('2026');
   });
+
+  it('recovers common Android Hindi and English STT phonetic mishearings cleanly', () => {
+    expect(parseVoiceInput('फुड बजते 5000 करो')).toMatchObject({
+      kind: 'set_budget',
+      category: 'Food',
+      amount: 5000,
+    });
+    expect(parseVoiceInput('हिस्टरी दिखाओ')).toMatchObject({ kind: 'navigate', tab: 'history' });
+    expect(parseVoiceInput('his tree dikhao')).toMatchObject({ kind: 'navigate', tab: 'history' });
+    expect(parseVoiceInput('bajat kolo')).toMatchObject({ kind: 'navigate', tab: 'budgets' });
+    expect(parseVoiceInput('last week cash follow')).toMatchObject({
+      kind: 'cashflow_history',
+      timeRange: { kind: 'last_week' },
+    });
+    expect(parseVoiceInput('स्विच टू इंगलिश')).toMatchObject({
+      kind: 'change_language',
+      locale: 'en-IN',
+    });
+
+    const parsedSubji = parseVoiceInput('subji 120', { now: FIXED_NOW });
+    expect(parsedSubji.kind).toBe('expenses');
+    if (parsedSubji.kind === 'expenses') {
+      expect(parsedSubji.items[0]).toMatchObject({ item: 'Sabzi', amount: 120, category: 'Food' });
+    }
+  });
 });

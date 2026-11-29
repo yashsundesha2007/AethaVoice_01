@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { HelpCircle, Mic, MicOff, Send, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { INDIAN_SPEECH_LANGUAGES } from '../constants';
 import type { SpeechLocale, TabId, Transaction } from '../types';
 import { formatINR } from '../utils/dateUtils';
 import { getLocaleMessages } from '../utils/i18n';
@@ -22,6 +23,7 @@ interface VoiceGuideBarProps {
   onMicToggle: () => void;
   onToggleMicMute: () => void;
   onToggleAssistantMute: () => void;
+  onChangeLocale?: (lang: SpeechLocale) => void;
   onStopSpeaking: () => void;
   onSpeakGuide: () => void;
   onSubmitVoiceText: (text: string) => void;
@@ -46,6 +48,7 @@ export function VoiceGuideBar({
   onMicToggle,
   onToggleMicMute,
   onToggleAssistantMute,
+  onChangeLocale,
   onStopSpeaking,
   onSpeakGuide,
   onSubmitVoiceText,
@@ -216,6 +219,30 @@ export function VoiceGuideBar({
               >
                 {msgs.stopBtn}
               </button>
+            )}
+
+            {onChangeLocale && (
+              <select
+                aria-label="Mic Speech Language"
+                value={locale}
+                onChange={(e) => onChangeLocale(e.target.value as SpeechLocale)}
+                style={{
+                  minHeight: '44px',
+                  padding: '6px 10px',
+                  borderRadius: '10px',
+                  background: 'var(--bg-subtle)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-color)',
+                  fontSize: '14px',
+                  fontWeight: 700,
+                }}
+              >
+                {INDIAN_SPEECH_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code} style={{ background: '#0D1624', color: '#F8FAFC' }}>
+                    {lang.label}
+                  </option>
+                ))}
+              </select>
             )}
           </div>
         </div>

@@ -529,6 +529,31 @@ const DEVANAGARI_WORD_MAP: Record<string, string> = {
   'एजुकेशन': 'education',
   'ट्रैवल': 'travel',
   'फिटनेस': 'fitness',
+  'फुड': 'food',
+  'फूद': 'food',
+  'बजेट': 'budget',
+  'बजते': 'budget',
+  'हिस्टरी': 'history',
+  'केश': 'cash',
+  'फ्लो': 'flow',
+  'फलो': 'flow',
+  'विक': 'week',
+  'इंगलिश': 'english',
+  'इंग्लीश': 'english',
+  'हिदी': 'hindi',
+  'शोपिंग': 'shopping',
+  'केटेगरी': 'category',
+  'कैटिगरी': 'category',
+  'रीमूव': 'remove',
+  'दिलीट': 'delete',
+  'सेटिग्स': 'settings',
+  'सेटिंग्ज': 'settings',
+  'रीपोर्ट': 'report',
+  'एड्ड': 'add',
+  'सबजी': 'sabzi',
+  'सब्जि': 'sabzi',
+  'दिखाये': 'dikhao',
+  'बोलिए': 'bolo',
 };
 
 const GUJARATI_WORD_MAP: Record<string, string> = {
@@ -1275,6 +1300,18 @@ function detectLanguageSwitchCommand(lower: string, rawTrimmed: string): SpeechL
   return hasLangCue || isShortDirectName ? matchedLocale : null;
 }
 
+function normalizeMobilePhoneticStt(text: string): string {
+  return text
+    .replace(/\bhis\s+tree\b/gi, 'history')
+    .replace(/\bis\s+tree\b/gi, 'history')
+    .replace(/\bcash\s+follow\b/gi, 'cashflow')
+    .replace(/\b(?:bajat|bajate|budge\s+it)\b/gi, 'budget')
+    .replace(/\b(?:kolo|khalo)\b/gi, 'kholo')
+    .replace(/\bbudget\s+(?:polo|hello)\b/gi, 'budget kholo')
+    .replace(/\bhistory\s+(?:polo|hello|the\s+cow)\b/gi, 'history dikhao')
+    .replace(/\b(?:subji|sabji|sabjee)\b/gi, 'sabzi');
+}
+
 export function parseVoiceInput(
   rawTranscript: string,
   options?: { awaitingConfirmation?: boolean; now?: Date },
@@ -1287,7 +1324,7 @@ export function parseVoiceInput(
   }
 
   const normalizedScript = normalizeScriptAndDigits(trimmed);
-  const normalized = normalizeNumberWords(normalizedScript);
+  const normalized = normalizeMobilePhoneticStt(normalizeNumberWords(normalizedScript));
   const lower = normalized.toLowerCase();
 
   // Check confirmation loop intents first when awaiting confirmation
