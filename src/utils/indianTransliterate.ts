@@ -348,6 +348,45 @@ const HINGLISH_WORD_TO_DEVANAGARI: Record<string, string> = {
   tak: 'तक',
 };
 
+const HINDI_0_TO_99 = [
+  'शून्य', 'एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ',
+  'दस', 'ग्यारह', 'बारह', 'तेरह', 'चौदह', 'पंद्रह', 'सोलह', 'सत्रह', 'अठारह', 'उन्नीस',
+  'बीस', 'इक्कीस', 'बाईस', 'तेईस', 'चौबीस', 'पच्चीस', 'छब्बीस', 'सत्ताईस', 'अट्ठाईस', 'उनतीस',
+  'तीस', 'इकतीस', 'बत्तीस', 'तैंतीस', 'चौंतीस', 'पैंतीस', 'छत्तीस', 'सैंतीस', 'अड़तीस', 'उनतालीस',
+  'चालीस', 'इकतालीस', 'बयालीस', 'तैंतालीस', 'चवालीस', 'पैंतालीस', 'छियालीस', 'सैंतालीस', 'अड़तालीस', 'उनचास',
+  'पचास', 'इक्यावन', 'बावन', 'तिरेपन', 'चौवन', 'पचपन', 'छप्पन', 'सत्तावन', 'अट्ठावन', 'उनसठ',
+  'साठ', 'इकसठ', 'बासठ', 'तिरेसठ', 'चौंसठ', 'पैंसठ', 'छियासठ', 'सड़सठ', 'अड़सठ', 'उनहत्तर',
+  'सत्तर', 'इकहत्तर', 'बहत्तर', 'तिहत्तर', 'चौहत्तर', 'पचहत्तर', 'छिहत्तर', 'सतहत्तर', 'अठहत्तर', 'उनासी',
+  'अस्सी', 'इक्यासी', 'बयासी', 'तिरासी', 'चौरासी', 'पचासी', 'छियासी', 'सत्तासी', 'अट्ठासी', 'नवासी',
+  'नब्बे', 'इक्यानवे', 'बानवे', 'तिरानवे', 'चौरानवे', 'पचानवे', 'छियानवे', 'सत्तानवे', 'अट्ठानवे', 'निन्यानवे',
+] as const;
+
+function numberToHindiWords(num: number): string {
+  if (!Number.isFinite(num) || num < 0) return String(num);
+  const n = Math.floor(num);
+  if (n < 100) return HINDI_0_TO_99[n] ?? String(n);
+  if (n < 1000) {
+    const hundreds = Math.floor(n / 100);
+    const rem = n % 100;
+    return rem === 0
+      ? `${HINDI_0_TO_99[hundreds]} सौ`
+      : `${HINDI_0_TO_99[hundreds]} सौ ${HINDI_0_TO_99[rem]}`;
+  }
+  if (n < 100000) {
+    const thousands = Math.floor(n / 1000);
+    const rem = n % 1000;
+    const thPart = `${numberToHindiWords(thousands)} हज़ार`;
+    return rem === 0 ? thPart : `${thPart} ${numberToHindiWords(rem)}`;
+  }
+  if (n < 10000000) {
+    const lakhs = Math.floor(n / 100000);
+    const rem = n % 100000;
+    const lkPart = `${numberToHindiWords(lakhs)} लाख`;
+    return rem === 0 ? lkPart : `${lkPart} ${numberToHindiWords(rem)}`;
+  }
+  return String(n);
+}
+
 const LATIN_INDEPENDENT_VOWELS: Array<[string, string]> = [
   ['aa', 'आ'],
   ['ee', 'ई'],
@@ -469,11 +508,16 @@ export function latinWordToDevanagari(rawWord: string): string {
 }
 
 /**
- * Converts ALL Latin/Hinglish words in a sentence into Devanagari script so Google/Microsoft
- * Hindi TTS (`hi-IN`) never encounters unknown `[A-Za-z]` tokens and speaks fluently.
+ * Converts ALL Latin/Hinglish words (and natural amounts/counts) in a sentence into
+ * Devanagari script so Google/Microsoft Hindi TTS (`hi-IN`) never encounters unknown
+ * `[A-Za-z]` tokens or reads numbers like `120` digit-by-digit ("one two zero").
  */
 export function convertHinglishToDevanagari(text: string): string {
-  return text.replace(/[A-Za-z]+/g, (word) => latinWordToDevanagari(word));
+  const withDevanagariWords = text.replace(/[A-Za-z]+/g, (word) => latinWordToDevanagari(word));
+  return withDevanagariWords.replace(/\b(\d{1,5})\b/g, (digits) => {
+    const val = Number(digits);
+    return Number.isFinite(val) ? numberToHindiWords(val) : digits;
+  });
 }
 
 const HINGLISH_PHRASE_OR_WORD_TO_EN: Array<[RegExp, string]> = [

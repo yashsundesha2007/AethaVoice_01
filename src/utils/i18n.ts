@@ -57,7 +57,7 @@ const LOCALE_MESSAGES: Record<SpeechLocale, LocaleMessages> = {
         shortHint:
           'Say an expense ("Sabzi 120 aur auto 60"), ask cash flow ("Last week cash flow"), or say "Madad".',
         spokenGuide:
-          'Aap Voice Home par hain. Kharch likhne ke liye bolein jaise, Sabzi pe 120 diya. Ya hisab poochne ke liye bolein, Last week cash flow dikhao.',
+          'Aap Voice Home par hain. Kharch likhne ke liye bolein jaise, Sabzi pe 120 rupaye diya. Ya hisab poochne ke liye bolein, Last week cash flow dikhao.',
       },
       history: {
         shortHint:

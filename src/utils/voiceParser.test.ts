@@ -129,11 +129,13 @@ describe('parseVoiceInput', () => {
     expect(transliterateIndicToLatin('સેવ થઈ ગયું.')).toMatch(/^[a-zA-Z0-9\s.]+$/);
 
     const sampleHinglish =
-      'Namaste Vidhi Swarnkar! Aap Voice Home par hain. Kharch likhne ke liye bolein jaise, Sabzi pe 120 diya. Ya hisab poochne ke liye bolein, Last week cashflow dikhao.';
+      'Namaste Vidhi Swarnkar! Aap Voice Home par hain. Kharch likhne ke liye bolein jaise, Sabzi pe 120 rupaye diya. Ya hisab poochne ke liye bolein, Last week cashflow dikhao.';
     const devanagariTts = convertHinglishToDevanagari(sampleHinglish);
     expect(devanagariTts).toContain('नमस्ते');
     expect(devanagariTts).toContain('खर्च');
+    expect(devanagariTts).toContain('एक सौ बीस');
     expect(devanagariTts).not.toMatch(/[A-Za-z]/);
+    expect(convertHinglishToDevanagari('70 75 80 99')).toBe('सत्तर पचहत्तर अस्सी निन्यानवे');
 
     const englishFallbackTts = findEnglishSpeechMatch(sampleHinglish);
     expect(englishFallbackTts).toBe(
