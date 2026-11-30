@@ -351,6 +351,7 @@ export function LoginScreen({
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
             <button
               type="button"
+              data-mic-control="true"
               onClick={isMicMuted ? onToggleMicMute : onMicToggle}
               aria-label={
                 isMicMuted

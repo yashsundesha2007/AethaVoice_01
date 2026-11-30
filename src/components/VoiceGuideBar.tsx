@@ -104,6 +104,7 @@ export function VoiceGuideBar({
             {showFullControls && (
               <button
                 type="button"
+                data-mic-control="true"
                 onClick={isMicMuted ? onToggleMicMute : onMicToggle}
                 aria-label={
                   isMicMuted

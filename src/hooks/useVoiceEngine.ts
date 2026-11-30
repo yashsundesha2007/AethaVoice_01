@@ -91,6 +91,26 @@ function isAndroidBrowser(): boolean {
   return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 }
 
+function splitSpeechIntoChunks(text: string): string[] {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return [];
+  const rawSentences = cleaned.split(/(?<=[.!?।])\s+/);
+  const chunks: string[] = [];
+  let buf = '';
+  for (const s of rawSentences) {
+    if (!buf) {
+      buf = s;
+    } else if (buf.length + 1 + s.length <= 150) {
+      buf = `${buf} ${s}`;
+    } else {
+      chunks.push(buf);
+      buf = s;
+    }
+  }
+  if (buf) chunks.push(buf);
+  return chunks;
+}
+
 export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngineOptions) {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -143,6 +163,11 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
   const pendingAutoplaySpeechRef = useRef<string | null>(null);
   const lastLangOverrideRef = useRef<SpeechLocale | undefined>(undefined);
   const startDelayTimerRef = useRef<number | null>(null);
+  const speakDelayTimerRef = useRef<number | null>(null);
+  const listenAfterTimerRef = useRef<number | null>(null);
+  const speakSafetyTimerRef = useRef<number | null>(null);
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const speakSeqRef = useRef(0);
   const listenLaunchSeqRef = useRef(0);
 
   const onFinalRef = useRef(onFinalTranscript);
@@ -195,6 +220,20 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
 
   const stopSpeaking = useCallback(() => {
     sequenceCancelledRef.current = true;
+    speakSeqRef.current += 1;
+    if (speakDelayTimerRef.current !== null) {
+      window.clearTimeout(speakDelayTimerRef.current);
+      speakDelayTimerRef.current = null;
+    }
+    if (listenAfterTimerRef.current !== null) {
+      window.clearTimeout(listenAfterTimerRef.current);
+      listenAfterTimerRef.current = null;
+    }
+    if (speakSafetyTimerRef.current !== null) {
+      window.clearTimeout(speakSafetyTimerRef.current);
+      speakSafetyTimerRef.current = null;
+    }
+    activeUtteranceRef.current = null;
     if (ttsSupported) {
       window.speechSynthesis.cancel();
     }
@@ -615,9 +654,22 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
 
       // Pause recognition while TTS speaks to avoid echo
       listenLaunchSeqRef.current += 1;
+      pendingAutoplaySpeechRef.current = null;
       if (startDelayTimerRef.current !== null) {
         window.clearTimeout(startDelayTimerRef.current);
         startDelayTimerRef.current = null;
+      }
+      if (speakDelayTimerRef.current !== null) {
+        window.clearTimeout(speakDelayTimerRef.current);
+        speakDelayTimerRef.current = null;
+      }
+      if (listenAfterTimerRef.current !== null) {
+        window.clearTimeout(listenAfterTimerRef.current);
+        listenAfterTimerRef.current = null;
+      }
+      if (speakSafetyTimerRef.current !== null) {
+        window.clearTimeout(speakSafetyTimerRef.current);
+        speakSafetyTimerRef.current = null;
       }
       if (recognitionRef.current) {
         const prev = recognitionRef.current;
@@ -632,20 +684,37 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
         setIsListening(false);
       }
 
+      const wasTtsActive = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+      const mySpeakSeq = ++speakSeqRef.current;
       sequenceCancelledRef.current = false;
+      activeUtteranceRef.current = null;
       window.speechSynthesis.cancel();
 
       const speakNow = () => {
-        if (sequenceCancelledRef.current || isAssistantMutedRef.current) return;
-        const utterance = prepareUtterance(text, options?.ttsLang);
-        utterance.rate = 0.95;
-        utterance.pitch = 1.0;
+        if (
+          sequenceCancelledRef.current ||
+          isAssistantMutedRef.current ||
+          speakSeqRef.current !== mySpeakSeq
+        ) {
+          return;
+        }
+
+        const chunks = splitSpeechIntoChunks(text);
+        if (chunks.length === 0) {
+          options?.onDone?.();
+          return;
+        }
 
         setIsSpeaking(true);
         let settled = false;
-        const finish = () => {
-          if (settled) return;
+        const finishAll = () => {
+          if (settled || speakSeqRef.current !== mySpeakSeq) return;
           settled = true;
+          activeUtteranceRef.current = null;
+          if (speakSafetyTimerRef.current !== null) {
+            window.clearTimeout(speakSafetyTimerRef.current);
+            speakSafetyTimerRef.current = null;
+          }
           setIsSpeaking(false);
           options?.onDone?.();
           if (
@@ -655,33 +724,93 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
             !isMicMutedRef.current &&
             speechSupported
           ) {
-            setTimeout(() => {
-              if (!isMicMutedRef.current && !isAssistantMutedRef.current) {
+            listenAfterTimerRef.current = window.setTimeout(() => {
+              listenAfterTimerRef.current = null;
+              if (
+                speakSeqRef.current === mySpeakSeq &&
+                !isMicMutedRef.current &&
+                !isAssistantMutedRef.current
+              ) {
                 startListening(options.listenLang ?? lastLangOverrideRef.current);
               }
-            }, isMobileBrowser() ? 450 : 220);
+            }, isMobileBrowser() ? 260 : 160);
           }
         };
 
-        utterance.onend = () => {
-          pendingAutoplaySpeechRef.current = null;
-          finish();
-        };
-        utterance.onerror = (ev) => {
-          if (ev.error === 'not-allowed' && !isAssistantMutedRef.current) {
-            pendingAutoplaySpeechRef.current = text;
+        let chunkIdx = 0;
+        const speakNextChunk = () => {
+          if (
+            settled ||
+            sequenceCancelledRef.current ||
+            isAssistantMutedRef.current ||
+            speakSeqRef.current !== mySpeakSeq
+          ) {
+            return;
           }
-          finish();
-        };
-        window.speechSynthesis.speak(utterance);
+          if (chunkIdx >= chunks.length) {
+            pendingAutoplaySpeechRef.current = null;
+            finishAll();
+            return;
+          }
 
-        // Safety fallback in case browser TTS doesn't fire onend in headless environments
-        const estimatedMs = Math.min(14000, Math.max(2500, text.length * 75));
-        window.setTimeout(() => {
-          if (!settled && !window.speechSynthesis.speaking) {
-            finish();
-          }
-        }, estimatedMs);
+          const chunkText = chunks[chunkIdx];
+          const utterance = prepareUtterance(chunkText, options?.ttsLang);
+          utterance.rate = 0.98;
+          utterance.pitch = 1.0;
+          // Retain utterance reference so mobile V8 GC cannot drop onend mid-speech
+          activeUtteranceRef.current = utterance;
+
+          let chunkSettled = false;
+          const advanceChunk = () => {
+            if (chunkSettled || speakSeqRef.current !== mySpeakSeq) return;
+            chunkSettled = true;
+            if (speakSafetyTimerRef.current !== null) {
+              window.clearTimeout(speakSafetyTimerRef.current);
+              speakSafetyTimerRef.current = null;
+            }
+            chunkIdx += 1;
+            speakNextChunk();
+          };
+
+          utterance.onend = () => {
+            pendingAutoplaySpeechRef.current = null;
+            advanceChunk();
+          };
+          utterance.onerror = (ev) => {
+            if (ev.error === 'not-allowed' && !isAssistantMutedRef.current) {
+              pendingAutoplaySpeechRef.current = text;
+            }
+            if (chunkIdx === chunks.length - 1 || ev.error === 'not-allowed') {
+              finishAll();
+            } else {
+              advanceChunk();
+            }
+          };
+
+          window.speechSynthesis.speak(utterance);
+
+          // Hard watchdog per chunk so hung mobile TTS never blocks isSpeaking or listenAfter
+          const estimatedMs = Math.min(14000, Math.max(2500, chunkText.length * 85));
+          speakSafetyTimerRef.current = window.setTimeout(() => {
+            if (!chunkSettled && speakSeqRef.current === mySpeakSeq) {
+              advanceChunk();
+            }
+          }, estimatedMs + 2500);
+        };
+
+        speakNextChunk();
+      };
+
+      const launchSpeak = () => {
+        if (isAndroidBrowser() && wasTtsActive) {
+          // Android TextToSpeech drops queued speak() if called synchronously on the same frame as cancel()
+          speakDelayTimerRef.current = window.setTimeout(() => {
+            speakDelayTimerRef.current = null;
+            speakNow();
+          }, 75);
+        } else {
+          speakNow();
+        }
       };
 
       // Chrome often returns [] from getVoices() right after page load until `voiceschanged` fires
@@ -691,14 +820,14 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
           if (fired) return;
           fired = true;
           window.speechSynthesis.removeEventListener?.('voiceschanged', runOnce);
-          speakNow();
+          launchSpeak();
         };
         window.speechSynthesis.addEventListener?.('voiceschanged', runOnce);
         window.setTimeout(runOnce, 600);
         return;
       }
 
-      speakNow();
+      launchSpeak();
     },
     [prepareUtterance, speechSupported, startListening, stopAudioMonitor, ttsSupported],
   );
@@ -742,6 +871,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
 
       const speakNext = () => {
         if (sequenceCancelledRef.current || index >= segments.length) {
+          activeUtteranceRef.current = null;
           setIsSpeaking(false);
           onSegmentActive(null);
           onComplete?.();
@@ -751,12 +881,17 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
         onSegmentActive(seg.id);
 
         const utt = prepareUtterance(seg.text);
-        utt.rate = 0.95;
+        utt.rate = 0.98;
+        activeUtteranceRef.current = utt;
 
         let advanced = false;
         const advance = () => {
           if (advanced) return;
           advanced = true;
+          if (speakSafetyTimerRef.current !== null) {
+            window.clearTimeout(speakSafetyTimerRef.current);
+            speakSafetyTimerRef.current = null;
+          }
           index++;
           speakNext();
         };
@@ -764,6 +899,11 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
         utt.onend = advance;
         utt.onerror = advance;
         window.speechSynthesis.speak(utt);
+
+        const estMs = Math.min(14000, Math.max(2500, seg.text.length * 85));
+        speakSafetyTimerRef.current = window.setTimeout(() => {
+          if (!advanced) advance();
+        }, estMs + 2500);
       };
 
       speakNext();
@@ -801,8 +941,7 @@ export function useVoiceEngine({ onFinalTranscript, onLowClarity }: UseVoiceEngi
       if (!pending || isAssistantMutedRef.current) return;
       const target = ev.target as HTMLElement | null;
       if (
-        target?.closest('button[data-mute-assistant="true"]') ||
-        target?.closest('[data-mic-control="true"]')
+        target?.closest('button, input, select, textarea, a, [data-mute-assistant="true"], [data-mic-control="true"]')
       ) {
         pendingAutoplaySpeechRef.current = null;
         return;
