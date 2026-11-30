@@ -1,8 +1,12 @@
 import { useState } from 'react';
-import { AlertTriangle, Minus, Plus, PlusCircle, Repeat, Save, Trash2, Zap } from 'lucide-react';
+import { AlertTriangle, Minus, PieChart, Plus, PlusCircle, Repeat, Save, Trash2, Zap } from 'lucide-react';
 import { CATEGORIES, getAllBudgetCategories, getCategoryMeta } from '../constants';
 import type { Category, QueryAnswer, RecurringExpense, SpeechLocale, Transaction } from '../types';
-import { getMonthCategorySpend } from '../utils/budgetAndQueries';
+import {
+  allocateMonthlyBudgetAcrossCategories,
+  getMonthCategorySpend,
+  getMonthTotalSpend,
+} from '../utils/budgetAndQueries';
 import { formatINR } from '../utils/dateUtils';
 import { getLocaleMessages } from '../utils/i18n';
 
@@ -15,6 +19,7 @@ interface BudgetsTabProps {
   budgetAnswer?: QueryAnswer | null;
   onClearAnswer?: () => void;
   onUpdateBudget: (category: Category, newLimit: number) => void;
+  onSetAllBudgets: (nextBudgets: Record<Category, number>) => void;
   onRemoveBudgetCategory: (category: Category) => void;
   onLogRecurring: (item: RecurringExpense) => void;
   onAddRecurring: (item: Omit<RecurringExpense, 'id'>) => void;
@@ -29,12 +34,20 @@ export function BudgetsTab({
   budgetAnswer,
   onClearAnswer,
   onUpdateBudget,
+  onSetAllBudgets,
   onRemoveBudgetCategory,
   onLogRecurring,
   onAddRecurring,
 }: BudgetsTabProps) {
   const msgs = getLocaleMessages(locale);
   const allCategories = getAllBudgetCategories(budgets);
+  const totalMonthlyBudget = allCategories.reduce((sum, cat) => sum + (budgets[cat] ?? 0), 0);
+  const totalMonthSpent = getMonthTotalSpend(transactions);
+  const totalMonthlyPct =
+    totalMonthlyBudget > 0 ? Math.round((totalMonthSpent / totalMonthlyBudget) * 100) : 0;
+
+  const [monthlyBudgetInput, setMonthlyBudgetInput] = useState('');
+  const [splitMode, setSplitMode] = useState<'smart' | 'equal'>('smart');
   const [selectedBudgetCat, setSelectedBudgetCat] = useState<string>(allCategories[0] ?? 'Food');
   const [customCategoryName, setCustomCategoryName] = useState('');
   const [budgetLimitInput, setBudgetLimitInput] = useState('');
@@ -43,6 +56,19 @@ export function BudgetsTab({
   const [recLabel, setRecLabel] = useState('');
   const [recAmount, setRecAmount] = useState('');
   const [recCategory, setRecCategory] = useState<Category>('Bills');
+
+  const handleDivideMonthlyBudget = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = monthlyBudgetInput.trim() === '' ? totalMonthlyBudget : Number(monthlyBudgetInput);
+    if (Number.isNaN(amt) || amt < 0) return;
+    const finalTotal = Math.round(amt);
+    const allocated = allocateMonthlyBudgetAcrossCategories(finalTotal, budgets, splitMode);
+    onSetAllBudgets(allocated);
+    setMonthlyBudgetInput('');
+    setBudgetFormFeedback(
+      `Monthly budget ${formatINR(finalTotal)} divided across ${Object.keys(allocated).length} categories (${splitMode === 'equal' ? 'Equal Split' : 'Smart Split'}).`,
+    );
+  };
 
   const handleSaveManualBudget = (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,6 +154,162 @@ export function BudgetsTab({
             Amber warning at <strong>80%</strong> • Red alert at <strong>100%+</strong>
           </p>
         </div>
+
+        {/* Overall Monthly Budget & Category Split Card */}
+        <section
+          className="card"
+          aria-label="Monthly Budget Overview and Division"
+          style={{
+            marginBottom: '16px',
+            borderColor: 'var(--emerald)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '20px', fontWeight: 800 }}>
+                <PieChart size={22} color="#34D399" aria-hidden="true" />
+                Total Monthly Budget Breakdown
+              </div>
+              <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-secondary)', marginTop: '4px' }}>
+                Set one overall monthly budget and divide it across Food, Transport, Medical, Bills, Groceries &amp; more.
+              </div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div className="currency-lg" style={{ color: 'var(--emerald-dark)' }}>
+                {formatINR(totalMonthlyBudget)}
+              </div>
+              <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                Spent: {formatINR(totalMonthSpent)} •{' '}
+                {totalMonthlyBudget <= 0
+                  ? 'Not set'
+                  : totalMonthlyBudget - totalMonthSpent >= 0
+                    ? `${formatINR(totalMonthlyBudget - totalMonthSpent)} ${msgs.remainingWord} (${totalMonthlyPct}%)`
+                    : `${formatINR(totalMonthSpent - totalMonthlyBudget)} ${msgs.overWord} (${totalMonthlyPct}%)`}
+              </div>
+            </div>
+          </div>
+
+          {/* Stacked Allocation Share Bar across categories */}
+          {totalMonthlyBudget > 0 && (
+            <div>
+              <div
+                aria-label="Category budget allocation breakdown"
+                style={{
+                  display: 'flex',
+                  width: '100%',
+                  height: '16px',
+                  borderRadius: '999px',
+                  overflow: 'hidden',
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-color)',
+                }}
+              >
+                {allCategories.map((cat) => {
+                  const shareAmt = budgets[cat] ?? 0;
+                  if (shareAmt <= 0) return null;
+                  const meta = getCategoryMeta(cat);
+                  const pctShare = (shareAmt / totalMonthlyBudget) * 100;
+                  return (
+                    <div
+                      key={cat}
+                      title={`${cat}: ${formatINR(shareAmt)} (${Math.round(pctShare)}%)`}
+                      style={{
+                        width: `${pctShare}%`,
+                        background: meta.color,
+                        height: '100%',
+                      }}
+                    />
+                  );
+                })}
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
+                {allCategories.map((cat) => {
+                  const shareAmt = budgets[cat] ?? 0;
+                  const meta = getCategoryMeta(cat);
+                  const sharePct = totalMonthlyBudget > 0 ? Math.round((shareAmt / totalMonthlyBudget) * 100) : 0;
+                  return (
+                    <span
+                      key={cat}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                        background: meta.bgTint,
+                        border: `1px solid ${meta.borderTint}`,
+                        color: 'var(--text-primary)',
+                        fontSize: '13px',
+                        fontWeight: 700,
+                      }}
+                    >
+                      <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: meta.color }} />
+                      {cat}: {formatINR(shareAmt)} ({sharePct}%)
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Divide Total Monthly Budget Form */}
+          <form
+            onSubmit={handleDivideMonthlyBudget}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+              gap: '10px',
+              alignItems: 'end',
+              paddingTop: '10px',
+              borderTop: '1px solid var(--border-color)',
+            }}
+          >
+            <div>
+              <label htmlFor="total-monthly-budget-input" style={{ display: 'block', fontWeight: 700, marginBottom: '4px' }}>
+                Total Monthly Budget (₹)
+              </label>
+              <input
+                id="total-monthly-budget-input"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={500}
+                placeholder="e.g. 20000"
+                className="input-lg"
+                value={monthlyBudgetInput}
+                onChange={(e) => setMonthlyBudgetInput(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="monthly-split-mode" style={{ display: 'block', fontWeight: 700, marginBottom: '4px' }}>
+                Divide Across Categories
+              </label>
+              <select
+                id="monthly-split-mode"
+                className="input-lg"
+                value={splitMode}
+                onChange={(e) => setSplitMode(e.target.value as 'smart' | 'equal')}
+              >
+                <option value="smart">Smart Split (Food/Bills/Groceries/etc.)</option>
+                <option value="equal">Equal Split Across Categories</option>
+              </select>
+            </div>
+
+            <button type="submit" className="btn btn-primary" style={{ minHeight: '54px' }}>
+              <PieChart size={18} aria-hidden="true" />
+              Divide Monthly Budget
+            </button>
+          </form>
+
+          <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            Voice tip: Say &ldquo;Monthly budget 20000 karo&rdquo; or &ldquo;Total budget 15000 equal&rdquo;
+          </div>
+        </section>
 
         {/* Manual Set Budget & Category Form */}
         <form

@@ -162,6 +162,12 @@ export type ParsedVoiceResult =
       language: DetectedLanguage;
     }
   | {
+      kind: 'set_total_budget';
+      amount: number;
+      mode?: 'smart' | 'equal';
+      language: DetectedLanguage;
+    }
+  | {
       kind: 'remove_budget_category';
       category: Category;
       language: DetectedLanguage;

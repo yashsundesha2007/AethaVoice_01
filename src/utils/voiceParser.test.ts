@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allocateMonthlyBudgetAcrossCategories,
   answerFinancialQuery,
   computeTimeRangeCashflow,
   evaluateBudgetAlerts,
@@ -878,5 +879,38 @@ describe('budgetAndQueries', () => {
     if (parsedSubji.kind === 'expenses') {
       expect(parsedSubji.items[0]).toMatchObject({ item: 'Sabzi', amount: 120, category: 'Food' });
     }
+  });
+
+  it('divides an overall monthly budget across categories manually and by voice', () => {
+    expect(parseVoiceInput('Monthly budget 20000 karo')).toMatchObject({
+      kind: 'set_total_budget',
+      amount: 20000,
+      mode: 'smart',
+    });
+    expect(parseVoiceInput('मंथली बजट 20000 करो')).toMatchObject({
+      kind: 'set_total_budget',
+      amount: 20000,
+      mode: 'smart',
+    });
+    expect(parseVoiceInput('Total budget 15000 equal')).toMatchObject({
+      kind: 'set_total_budget',
+      amount: 15000,
+      mode: 'equal',
+    });
+
+    const initial = createInitialUserData();
+    const smartDivided = allocateMonthlyBudgetAcrossCategories(20000, initial.budgets, 'smart');
+    expect(smartDivided.Food).toBe(4400);
+    expect(smartDivided.Transport).toBe(2000);
+    expect(smartDivided.Medical).toBe(2400);
+    expect(smartDivided.Bills).toBe(5200);
+    expect(smartDivided.Groceries).toBe(4000);
+    expect(smartDivided.Others).toBe(2000);
+    const smartSum = Object.values(smartDivided).reduce((s, v) => s + v, 0);
+    expect(smartSum).toBe(20000);
+
+    const equalDivided = allocateMonthlyBudgetAcrossCategories(10000, initial.budgets, 'equal');
+    const equalSum = Object.values(equalDivided).reduce((s, v) => s + v, 0);
+    expect(equalSum).toBe(10000);
   });
 });

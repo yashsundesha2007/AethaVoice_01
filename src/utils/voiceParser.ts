@@ -1113,6 +1113,15 @@ const BUDGET_COMMAND_NOISE = new Set([
   'categories',
   'limit',
   'total',
+  'kul',
+  'poora',
+  'divide',
+  'split',
+  'equal',
+  'smart',
+  'sabhi',
+  'across',
+  'into',
   'monthly',
   'month',
   'my',
@@ -1408,13 +1417,22 @@ export function parseVoiceInput(
     const isNavWord = /\b(kholo|open|dikhao|show|dekho|batao)\b/.test(lower);
 
     if (hasAmount) {
-      const budgetCat = extractBudgetCategoryCandidate(lower, true);
       const amtMatch = lower.match(/\d+/);
-      if (budgetCat && amtMatch) {
-        const amount = Number(amtMatch[0]);
-        if (amount >= 0) {
-          return { kind: 'set_budget', category: budgetCat, amount: Math.round(amount), language };
+      const amount = amtMatch ? Number(amtMatch[0]) : NaN;
+      const explicitCategory = detectCategoryMention(lower);
+      if (!explicitCategory && /\b(monthly|total|kul|all|poora|divide|split|equal)\b/.test(lower)) {
+        if (!Number.isNaN(amount) && amount >= 0) {
+          return {
+            kind: 'set_total_budget',
+            amount: Math.round(amount),
+            mode: /\bequal\b/.test(lower) ? 'equal' : 'smart',
+            language,
+          };
         }
+      }
+      const budgetCat = explicitCategory ?? extractBudgetCategoryCandidate(lower, true);
+      if (budgetCat && !Number.isNaN(amount) && amount >= 0) {
+        return { kind: 'set_budget', category: budgetCat, amount: Math.round(amount), language };
       }
     } else if (hasNewCategoryVerb && !isNavWord && /\bcategory\b/.test(lower)) {
       const newCat = extractBudgetCategoryCandidate(lower, true);

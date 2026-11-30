@@ -1,4 +1,4 @@
-import { getAllBudgetCategories } from '../constants';
+import { CATEGORIES, getAllBudgetCategories } from '../constants';
 import type {
   BudgetAlert,
   CashflowSummary,
@@ -18,6 +18,59 @@ import {
   isWithinLastNDays,
 } from './dateUtils';
 import { getLocaleMessages } from './i18n';
+
+const SMART_BUDGET_WEIGHTS: Record<string, number> = {
+  Food: 22,
+  Transport: 10,
+  Medical: 12,
+  Bills: 26,
+  Groceries: 20,
+  Others: 10,
+};
+
+/**
+ * Divides an overall monthly budget across active budget categories (Food, Transport,
+ * Medical, Bills, Groceries, Others, and any custom categories) so allocations sum to total.
+ */
+export function allocateMonthlyBudgetAcrossCategories(
+  totalMonthlyBudget: number,
+  currentBudgets: Record<Category, number>,
+  mode: 'smart' | 'equal' = 'smart',
+): Record<Category, number> {
+  const active = getAllBudgetCategories(currentBudgets);
+  const categories: Category[] = active.length > 0 ? active : [...CATEGORIES];
+  const total = Math.max(0, Math.round(totalMonthlyBudget));
+  const result = {} as Record<Category, number>;
+
+  if (total === 0) {
+    for (const cat of categories) {
+      result[cat] = 0;
+    }
+    return result;
+  }
+
+  const weights = categories.map((cat) =>
+    mode === 'equal' ? 1 : (SMART_BUDGET_WEIGHTS[cat] ?? 10),
+  );
+  const weightSum = weights.reduce((acc, w) => acc + w, 0);
+
+  let assigned = 0;
+  for (let i = 0; i < categories.length; i++) {
+    const share = Math.floor((total * weights[i]) / weightSum);
+    result[categories[i]] = share;
+    assigned += share;
+  }
+
+  let remainder = total - assigned;
+  let idx = 0;
+  while (remainder > 0 && categories.length > 0) {
+    result[categories[idx % categories.length]] += 1;
+    remainder -= 1;
+    idx += 1;
+  }
+
+  return result;
+}
 
 export function getMonthCategorySpend(
   transactions: Transaction[],

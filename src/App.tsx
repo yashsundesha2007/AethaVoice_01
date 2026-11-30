@@ -24,6 +24,7 @@ import type {
   UserProfile,
 } from './types';
 import {
+  allocateMonthlyBudgetAcrossCategories,
   answerFinancialQuery,
   computeTimeRangeCashflow,
   evaluateBudgetAlerts,
@@ -990,6 +991,29 @@ export function App() {
         return;
       }
 
+      if (parsed.kind === 'set_total_budget') {
+        const locale = recognitionLangRef.current;
+        const msgs = getLocaleMessages(locale);
+        const divided = allocateMonthlyBudgetAcrossCategories(
+          parsed.amount,
+          userDataRef.current.budgets,
+          parsed.mode ?? 'smart',
+        );
+        setUserData((prev) => ({
+          ...prev,
+          budgets: divided,
+        }));
+        setHighlightedBudgetCategory(null);
+        setActiveTab('budgets');
+        const msg =
+          locale === 'hi-IN'
+            ? `Monthly budget ${parsed.amount} rupaye sabhi categories mein baant diya gaya hai.`
+            : `Monthly budget ${parsed.amount} ${msgs.currencyWord} divided across categories.`;
+        setAssistantMessage(msg);
+        voiceSpeakRef.current(msg);
+        return;
+      }
+
       if (parsed.kind === 'set_budget') {
         const locale = recognitionLangRef.current;
         const msgs = getLocaleMessages(locale);
@@ -1775,6 +1799,12 @@ export function App() {
               setUserData((prev) => ({
                 ...prev,
                 budgets: { ...prev.budgets, [category]: newLimit },
+              }))
+            }
+            onSetAllBudgets={(nextBudgets) =>
+              setUserData((prev) => ({
+                ...prev,
+                budgets: nextBudgets,
               }))
             }
             onRemoveBudgetCategory={(category: Category) => {
