@@ -122,8 +122,8 @@ export function ReportsTab({
         id: 'summary',
         text:
           locale === 'hi-IN'
-            ? `Is mahine aapka kul kharch ${Math.round(monthTotal)} rupaye hua hai. Total budget mein ${Math.max(0, Math.round(remainingBudget))} rupaye bache hain.`
-            : `${msgs.monthPrefix} ${Math.round(monthTotal)} ${msgs.currencyWord}.`,
+            ? `Is mahine aapka total budget ${Math.round(totalBudget)} rupaye tha, jismein ${Math.round(monthTotal)} rupaye kharch hue hain aur ${Math.max(0, Math.round(remainingBudget))} rupaye bache hain.`
+            : `Total budget is ${Math.round(totalBudget)} ${msgs.currencyWord}. ${msgs.monthPrefix} ${Math.round(monthTotal)} ${msgs.currencyWord}. Remaining ${Math.max(0, Math.round(remainingBudget))} ${msgs.currencyWord}.`,
       },
     ];
 
@@ -159,6 +159,7 @@ export function ReportsTab({
     onStopSpeaking,
     remainingBudget,
     topCategory,
+    totalBudget,
   ]);
 
   useEffect(() => {
@@ -201,7 +202,7 @@ export function ReportsTab({
         </button>
       </div>
 
-      {/* 3 Summary Cards */}
+      {/* 4 Summary Cards: Total Budget, Total Spent, Remaining Budget, Top Category */}
       <section
         aria-label="Monthly Summary Cards"
         style={{
@@ -210,6 +211,21 @@ export function ReportsTab({
           gap: '14px',
         }}
       >
+        <div
+          className="card"
+          style={{
+            borderColor: activeSegmentId === 'summary' ? 'var(--gold)' : 'var(--border-color)',
+            boxShadow: activeSegmentId === 'summary' ? '0 0 0 4px rgba(245, 196, 81, 0.2)' : undefined,
+          }}
+        >
+          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--gold)' }}>
+            {locale === 'hi-IN' ? 'Total Budget (Kul Budget)' : 'Total Monthly Budget'}
+          </div>
+          <div className="currency-lg" style={{ marginTop: '6px' }}>
+            {formatINR(totalBudget)}
+          </div>
+        </div>
+
         <div
           className="card"
           style={{
