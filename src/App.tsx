@@ -1128,6 +1128,62 @@ export function App() {
         return;
       }
 
+      if (parsed.kind === 'add_recurring') {
+        const locale = recognitionLangRef.current;
+        const msgs = getLocaleMessages(locale);
+        const created: RecurringExpense = {
+          id: `rec-${Date.now()}`,
+          label: parsed.label,
+          hindiLabel: parsed.label,
+          amount: parsed.amount,
+          category: parsed.category,
+        };
+        setUserData((prev) => ({
+          ...prev,
+          recurring: [...prev.recurring, created],
+        }));
+        setActiveTab('budgets');
+        const msg =
+          locale === 'hi-IN'
+            ? `${parsed.label}, ${parsed.amount} rupaye recurring shortcut mein add ho gaya.`
+            : `${parsed.label} (${parsed.amount} ${msgs.currencyWord}) added to recurring expenses.`;
+        setAssistantMessage(msg);
+        voiceSpeakRef.current(msg);
+        return;
+      }
+
+      if (parsed.kind === 'remove_recurring') {
+        const locale = recognitionLangRef.current;
+        const kw = parsed.keyword.toLowerCase();
+        const matched = userDataRef.current.recurring.find(
+          (r) =>
+            r.label.toLowerCase().includes(kw) ||
+            r.hindiLabel.toLowerCase().includes(kw) ||
+            kw.includes(r.label.toLowerCase()),
+        );
+        if (!matched) {
+          const notFound =
+            locale === 'hi-IN'
+              ? `${parsed.keyword} recurring shortcut nahi mila.`
+              : `${parsed.keyword} recurring shortcut was not found.`;
+          setAssistantMessage(notFound);
+          voiceSpeakRef.current(notFound);
+          return;
+        }
+        setUserData((prev) => ({
+          ...prev,
+          recurring: prev.recurring.filter((r) => r.id !== matched.id),
+        }));
+        setActiveTab('budgets');
+        const msg =
+          locale === 'hi-IN'
+            ? `${matched.label} recurring shortcut hata diya gaya hai.`
+            : `${matched.label} recurring shortcut removed.`;
+        setAssistantMessage(msg);
+        voiceSpeakRef.current(msg);
+        return;
+      }
+
       if (parsed.kind === 'log_recurring') {
         const locale = recognitionLangRef.current;
         const msgs = getLocaleMessages(locale);
@@ -1876,6 +1932,12 @@ export function App() {
               setUserData((prev) => ({
                 ...prev,
                 recurring: [...prev.recurring, { ...item, id: `rec-${Date.now()}` }],
+              }))
+            }
+            onRemoveRecurring={(id) =>
+              setUserData((prev) => ({
+                ...prev,
+                recurring: prev.recurring.filter((r) => r.id !== id),
               }))
             }
           />

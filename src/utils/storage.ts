@@ -104,7 +104,7 @@ export function createInitialUserData(includeStarterWeek = false): UserData {
   return {
     transactions: includeStarterWeek ? buildSeedTransactions() : [],
     budgets: { ...INITIAL_ZERO_BUDGETS },
-    recurring: DEFAULT_RECURRING.map((r) => ({ ...r })),
+    recurring: includeStarterWeek ? DEFAULT_RECURRING.map((r) => ({ ...r })) : [],
   };
 }
 
@@ -414,9 +414,7 @@ export function loadUserData(userId: string): UserData {
     return {
       transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
       budgets: loadedBudgets,
-      recurring: Array.isArray(parsed.recurring)
-        ? parsed.recurring
-        : DEFAULT_RECURRING.map((r) => ({ ...r })),
+      recurring: Array.isArray(parsed.recurring) ? parsed.recurring : [],
     };
   } catch {
     return createInitialUserData(false);

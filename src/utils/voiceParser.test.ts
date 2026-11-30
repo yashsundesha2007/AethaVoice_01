@@ -846,6 +846,7 @@ describe('budgetAndQueries', () => {
   it('starts new user accounts with zero expenses and formats day, date, and time cleanly', () => {
     const freshUser = createInitialUserData();
     expect(freshUser.transactions).toEqual([]);
+    expect(freshUser.recurring).toEqual([]);
     expect(Object.values(freshUser.budgets).every((v) => v === 0)).toBe(true);
 
     expect(formatDayName('2026-11-29')).toBe('Sunday');
@@ -958,5 +959,32 @@ describe('budgetAndQueries', () => {
         hasOtpSent: true,
       }),
     ).toEqual({ kind: 'change_email' });
+  });
+
+  it('parses voice commands to add and remove recurring expense shortcuts cleanly', () => {
+    expect(parseVoiceInput('Add recurring Milk 60')).toMatchObject({
+      kind: 'add_recurring',
+      label: 'Milk',
+      amount: 60,
+      category: 'Groceries',
+    });
+    expect(parseVoiceInput('रिकरिंग दूध 60 ऐड करो')).toMatchObject({
+      kind: 'add_recurring',
+      label: 'Doodh',
+      amount: 60,
+      category: 'Groceries',
+    });
+    expect(parseVoiceInput('Remove Milk recurring')).toMatchObject({
+      kind: 'remove_recurring',
+      keyword: 'milk',
+    });
+    expect(parseVoiceInput('रिकरिंग दूध हटाओ')).toMatchObject({
+      kind: 'remove_recurring',
+      keyword: 'doodh',
+    });
+    expect(parseVoiceInput('Doodh log karo')).toMatchObject({
+      kind: 'log_recurring',
+      keyword: 'doodh',
+    });
   });
 });

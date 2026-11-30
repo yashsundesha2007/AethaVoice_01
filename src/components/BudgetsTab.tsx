@@ -23,6 +23,7 @@ interface BudgetsTabProps {
   onRemoveBudgetCategory: (category: Category) => void;
   onLogRecurring: (item: RecurringExpense) => void;
   onAddRecurring: (item: Omit<RecurringExpense, 'id'>) => void;
+  onRemoveRecurring: (id: string) => void;
 }
 
 export function BudgetsTab({
@@ -38,6 +39,7 @@ export function BudgetsTab({
   onRemoveBudgetCategory,
   onLogRecurring,
   onAddRecurring,
+  onRemoveRecurring,
 }: BudgetsTabProps) {
   const msgs = getLocaleMessages(locale);
   const allCategories = getAllBudgetCategories(budgets);
@@ -607,18 +609,18 @@ export function BudgetsTab({
                   : '1-Tap Recurring Expenses'}
               </h2>
               <div style={{ fontSize: '16px', color: 'var(--text-secondary)' }}>
-                Tap once to log Milk, Rent, Electricity or Recharge instantly.
+                Add &amp; manage recurring expenses, or tap once to log them instantly. Voice: &ldquo;Add recurring Milk 60&rdquo; or &ldquo;Remove Milk recurring&rdquo;.
               </div>
             </div>
           </div>
 
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-primary"
             onClick={() => setShowAddRecurring((s) => !s)}
           >
             <PlusCircle size={20} aria-hidden="true" />
-            {showAddRecurring ? 'Close' : 'New Shortcut'}
+            {showAddRecurring ? 'Close' : 'Add Recurring'}
           </button>
         </div>
 
@@ -677,7 +679,7 @@ export function BudgetsTab({
                 value={recCategory}
                 onChange={(e) => setRecCategory(e.target.value as Category)}
               >
-                {allCategories.map((c) => (
+                {Array.from(new Set([...allCategories, ...CATEGORIES])).map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -690,6 +692,22 @@ export function BudgetsTab({
           </form>
         )}
 
+        {recurring.length === 0 ? (
+          <div
+            style={{
+              padding: '22px 16px',
+              borderRadius: '14px',
+              background: 'var(--bg-subtle)',
+              border: '1px dashed var(--border-color)',
+              textAlign: 'center',
+              color: 'var(--text-secondary)',
+              fontWeight: 600,
+              fontSize: '16px',
+            }}
+          >
+            No recurring expenses added yet. Click &ldquo;Add Recurring&rdquo; above or say &ldquo;Add recurring Milk 60&rdquo;.
+          </div>
+        ) : (
         <div
           style={{
             display: 'grid',
@@ -713,14 +731,26 @@ export function BudgetsTab({
                   gap: '12px',
                 }}
               >
-                <div>
-                  <div style={{ fontSize: '20px', fontWeight: 800 }}>{item.label}</div>
-                  <div style={{ fontSize: '16px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                    {locale === 'hi-IN' ? `${item.hindiLabel} • ${item.category}` : item.category}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontSize: '20px', fontWeight: 800 }}>{item.label}</div>
+                    <div style={{ fontSize: '16px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                      {locale === 'hi-IN' ? `${item.hindiLabel} • ${item.category}` : item.category}
+                    </div>
+                    <div className="currency-md" style={{ color: meta.color, marginTop: '6px' }}>
+                      {formatINR(item.amount)}
+                    </div>
                   </div>
-                  <div className="currency-md" style={{ color: meta.color, marginTop: '6px' }}>
-                    {formatINR(item.amount)}
-                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ minHeight: '38px', minWidth: '38px', padding: '6px 10px' }}
+                    aria-label={`Remove ${item.label} recurring shortcut`}
+                    title={`Remove ${item.label} recurring shortcut`}
+                    onClick={() => onRemoveRecurring(item.id)}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>
                 </div>
 
                 <button
@@ -736,6 +766,7 @@ export function BudgetsTab({
             );
           })}
         </div>
+        )}
       </section>
     </div>
   );

@@ -1449,10 +1449,50 @@ export function parseVoiceInput(
     }
   }
 
+  // Add recurring shortcut by voice: e.g. "Add recurring Milk 60", "Recurring Wi-Fi 500 add karo"
+  if (
+    /\b(?:recurring|shortcut)\b/.test(lower) &&
+    /\d+/.test(lower) &&
+    !/\b(delete|hatao|remove|mita|mitao)\b/.test(lower)
+  ) {
+    const amtMatch = lower.match(/\d+/);
+    const amount = amtMatch ? Number(amtMatch[0]) : NaN;
+    const labelWords = lower
+      .replace(/\d+/g, ' ')
+      .replace(/\b(?:recurring|shortcut|expense|expenses|add|new|create|save|karo|kardo|kar|jodo|banao|set|for|of|ka|ke|ki|ko|mein|me|rupaye|rupees|rs|inr|please)\b/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter((w) => w.length >= 2 && !FILLER_WORDS.has(w) && !STOP_ITEM_WORDS.has(w));
+    if (labelWords.length > 0 && !Number.isNaN(amount) && amount > 0) {
+      const label = toTitleCase(labelWords.join(' '));
+      return {
+        kind: 'add_recurring',
+        label,
+        amount: Math.round(amount),
+        category: inferCategory(label),
+        language,
+      };
+    }
+  }
+
+  // Remove recurring shortcut by voice: e.g. "Remove Milk recurring", "Delete recurring Rent", "Milk recurring hatao"
+  if (
+    /\b(?:recurring|shortcut)\b/.test(lower) &&
+    /\b(delete|hatao|remove|mita|mitao)\b/.test(lower)
+  ) {
+    const kwWords = lower
+      .replace(/\b(?:recurring|shortcut|expense|expenses|delete|hatao|remove|mita|mitao|karo|kardo|from|se|ka|ke|ki|ko|please)\b/g, ' ')
+      .trim();
+    if (kwWords) {
+      return { kind: 'remove_recurring', keyword: kwWords, language };
+    }
+  }
+
   // Log recurring expense by voice: e.g. "Doodh log karo", "Rent add karo", "Bijli bill bhar do"
   if (
     /\b(log|recurring|bhar|add)\b/.test(lower) &&
     !/\d/.test(lower) &&
+    !/\b(delete|hatao|remove|mita|mitao)\b/.test(lower) &&
     /\b(doodh|milk|rent|kiraya|makaan|bijli|electricity|recharge|mobile|phone|wifi|internet|broadband|gas|paani|water)\b/.test(lower)
   ) {
     const kwMatch = lower.match(/\b(doodh|milk|rent|kiraya|makaan|bijli|electricity|recharge|mobile|phone|wifi|internet|broadband|gas|paani|water)\b/);

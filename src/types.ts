@@ -178,6 +178,18 @@ export type ParsedVoiceResult =
       language: DetectedLanguage;
     }
   | {
+      kind: 'add_recurring';
+      label: string;
+      amount: number;
+      category: Category;
+      language: DetectedLanguage;
+    }
+  | {
+      kind: 'remove_recurring';
+      keyword: string;
+      language: DetectedLanguage;
+    }
+  | {
       kind: 'filter_history_category';
       category: Category | 'All';
       language: DetectedLanguage;
