@@ -668,7 +668,7 @@ export function App() {
   );
 
   const handleLoginVoiceInput = useCallback(
-    (transcript: string) => {
+    (transcript: string, alternatives?: string[]) => {
       const {
         mobile,
         pin,
@@ -687,7 +687,7 @@ export function App() {
       const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(activeEmail.trim());
       const hasOtpInput = inForgotMode && fOtp.replace(/\D/g, '').length === 6;
 
-      const intent = parseLoginVoiceCommand(transcript, {
+      const loginCtx = {
         hasMobile,
         hasPin,
         hasName,
@@ -695,7 +695,17 @@ export function App() {
         hasOtpSent: inForgotMode ? fOtpSent : hasOtpSent,
         forgotMode: inForgotMode,
         hasOtpInput,
-      });
+      };
+      let intent = parseLoginVoiceCommand(transcript, loginCtx);
+      if (intent.kind === 'unclear' && alternatives && alternatives.length > 1) {
+        for (const alt of alternatives.slice(1)) {
+          const altIntent = parseLoginVoiceCommand(alt, loginCtx);
+          if (altIntent.kind !== 'unclear') {
+            intent = altIntent;
+            break;
+          }
+        }
+      }
 
       if (intent.kind === 'forgot_pin') {
         enterForgotPinMode(true);
@@ -827,6 +837,46 @@ export function App() {
         return;
       }
 
+      if (intent.kind === 'change_name') {
+        setLoginError(null);
+        setLoginName('');
+        setOtpSent(false);
+        setStaticOtpCode(null);
+        setLoginOtpInput('');
+        setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askName);
+        voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askName, {
+          listenAfter: true,
+          listenLang: 'en-IN',
+        });
+        return;
+      }
+
+      if (intent.kind === 'change_email') {
+        setLoginError(null);
+        if (inForgotMode) {
+          setForgotEmail('');
+          setForgotOtpSent(false);
+          setForgotOtpInput('');
+          setStaticOtpCode(null);
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askForgotEmail);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askForgotEmail, {
+            listenAfter: true,
+            listenLang: 'en-IN',
+          });
+        } else {
+          setLoginEmail('');
+          setOtpSent(false);
+          setStaticOtpCode(null);
+          setLoginOtpInput('');
+          setLoginVoiceFeedback(LOGIN_GUIDE_PROMPTS.askEmail);
+          voiceSpeakRef.current(LOGIN_GUIDE_PROMPTS.askEmail, {
+            listenAfter: true,
+            listenLang: 'en-IN',
+          });
+        }
+        return;
+      }
+
       if (intent.kind === 'name') {
         setLoginError(null);
         setLoginName(intent.name);
@@ -868,8 +918,12 @@ export function App() {
             : !hasEmail
               ? LOGIN_GUIDE_PROMPTS.repeatEmail
               : LOGIN_GUIDE_PROMPTS.repeatOtp;
+      const needEnglishStep = hasMobile && hasPin && (!hasName || !hasEmail);
       setLoginVoiceFeedback(repeatPrompt);
-      voiceSpeakRef.current(repeatPrompt, { listenAfter: true });
+      voiceSpeakRef.current(repeatPrompt, {
+        listenAfter: true,
+        listenLang: needEnglishStep ? 'en-IN' : 'hi-IN',
+      });
     },
     [
       enterForgotPinMode,
@@ -885,7 +939,7 @@ export function App() {
   const handleVoiceCommand = useCallback(
     (transcript: string, avgRms = 0.05, alternatives?: string[]) => {
       if (!profileRef.current) {
-        handleLoginVoiceInput(transcript);
+        handleLoginVoiceInput(transcript, alternatives);
         return;
       }
 

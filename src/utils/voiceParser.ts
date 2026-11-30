@@ -9,6 +9,7 @@ import type {
 } from '../types';
 import { getDateOffsetISO, getTodayISO } from './dateUtils';
 import { getLocaleMessages } from './i18n';
+import { hasIndicScript, transliterateIndicToLatin } from './indianTransliterate';
 
 // Unicode zero code points for Indian scripts (each has contiguous 0..9 digits)
 const INDIAN_DIGIT_BASES = [
@@ -554,6 +555,12 @@ const DEVANAGARI_WORD_MAP: Record<string, string> = {
   'सब्जि': 'sabzi',
   'दिखाये': 'dikhao',
   'बोलिए': 'bolo',
+  'शुभ': 'shubh',
+  'हैं': 'hai',
+  'मेल': 'mail',
+  'पॉइंट': 'point',
+  'अंडरस्कोर': 'underscore',
+  'डैश': 'dash',
 };
 
 const GUJARATI_WORD_MAP: Record<string, string> = {
@@ -1622,6 +1629,8 @@ export type LoginVoiceIntent =
   | { kind: 'email'; email: string }
   | { kind: 'otp'; otp: string }
   | { kind: 'new_pin'; pin: string }
+  | { kind: 'change_name' }
+  | { kind: 'change_email' }
   | { kind: 'forgot_pin' }
   | { kind: 'back_to_login' }
   | { kind: 'resend_otp' }
@@ -1637,18 +1646,29 @@ const EMAIL_DOMAIN_FIXES: Record<string, string> = {
   gmailo: 'gmail',
   'g-mail': 'gmail',
   jimail: 'gmail',
+  jmail: 'gmail',
   geemail: 'gmail',
   gemail: 'gmail',
+  jeemail: 'gmail',
+  gamel: 'gmail',
+  gamail: 'gmail',
+  gemial: 'gmail',
+  gmeal: 'gmail',
+  zeemail: 'gmail',
+  cmail: 'gmail',
+  googlemail: 'gmail',
   yaho: 'yahoo',
   yhoo: 'yahoo',
   yaahoo: 'yahoo',
   yahho: 'yahoo',
+  ymail: 'yahoo',
   hotmial: 'hotmail',
   hotmal: 'hotmail',
   hotmaill: 'hotmail',
   outlok: 'outlook',
   outllok: 'outlook',
   autlook: 'outlook',
+  rediff: 'rediffmail',
   redifmail: 'rediffmail',
   rediffmal: 'rediffmail',
   icluod: 'icloud',
@@ -1677,30 +1697,100 @@ const EMAIL_DIGIT_WORDS: Record<string, string> = {
   aath: '8',
   nine: '9',
   nau: '9',
+  ten: '10',
+  das: '10',
+  eleven: '11',
+  twelve: '12',
+  thirteen: '13',
+  fourteen: '14',
+  fifteen: '15',
+  sixteen: '16',
+  seventeen: '17',
+  eighteen: '18',
+  nineteen: '19',
+  twenty: '20',
+  bees: '20',
+  thirty: '30',
+  tees: '30',
+  forty: '40',
+  chalis: '40',
+  fifty: '50',
+  pachas: '50',
+  sixty: '60',
+  seventy: '70',
+  eighty: '80',
+  ninety: '90',
 };
 
+function expandEmailSpokenMultipliers(tokens: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if ((tok === 'double' || tok === 'triple') && tokens[i + 1]) {
+      const repeat = tok === 'double' ? 2 : 3;
+      const next = EMAIL_DIGIT_WORDS[tokens[i + 1]] ?? tokens[i + 1];
+      out.push(next.repeat(repeat));
+      i += 1;
+      continue;
+    }
+    out.push(EMAIL_DIGIT_WORDS[tok] ?? tok);
+  }
+  return out;
+}
+
+function transliterateIndianNameOrEmail(text: string): string {
+  if (!hasIndicScript(text)) return text;
+  return text
+    .split(/\s+/)
+    .map((tok) =>
+      hasIndicScript(tok)
+        ? transliterateIndicToLatin(tok)
+            .replace(/aa/gi, 'a')
+            .replace(/ee(?=\b)/gi, 'i')
+            .replace(/oo/gi, 'u')
+        : tok,
+    )
+    .join(' ');
+}
+
 export function normalizeSpokenEmail(raw: string): string | null {
-  let cleaned = normalizeScriptAndDigits(raw)
+  let base = normalizeScriptAndDigits(raw)
     .trim()
     .toLowerCase()
-    .replace(/^(?:mera email|my email is|email id is|email is|email id|email|id)\s+/i, '')
-    .replace(/\s+(?:hai|he|hain)$/i, '')
-    .replace(/\b(?:at the rate of|at the rate|at)\b/g, '@')
+    .replace(
+      /^(?:mera email|mera mail|my email id is|my email is|email address is|email id is|email is|email id|mail id|email|mail|id)\s+/i,
+      '',
+    )
+    .replace(/\s+(?:hai|he|hain|please|ok|okay|karo|kardo|bhejo|send)$/i, '');
+
+  base = transliterateIndianNameOrEmail(base).toLowerCase();
+
+  let cleaned = base
+    .replace(/\b(?:at the rate of|at the rate|at rate|add the rate|add rate|@ the rate|@ rate|at)\b/g, ' @ ')
+    .replace(/\batgmail\b/g, '@gmail')
+    .replace(/\batyahoo\b/g, '@yahoo')
+    .replace(/\b(?:dotcom)\b/g, '.com')
+    .replace(/\b(?:dotin)\b/g, '.in')
+    .replace(/\b(?:dotco)\b/g, '.co')
     .replace(/\b(?:underscore|under score)\b/g, '_')
-    .replace(/\b(?:hyphen|dash)\b/g, '-')
-    .replace(/\b(?:dot|point|comma)\b/g, '.')
+    .replace(/\b(?:hyphen|dash|minus)\b/g, '-')
+    .replace(/\b(?:dot|daught|daad|point|comma)\b/g, '.')
     .replace(/,/g, '.');
 
-  cleaned = cleaned
-    .split(/\s+/)
-    .map((tok) => EMAIL_DIGIT_WORDS[tok] ?? tok)
+  cleaned = expandEmailSpokenMultipliers(cleaned.split(/\s+/).filter(Boolean))
     .join('')
     .replace(/\s+/g, '');
+
+  // Normalize missing dot before known TLD right after a known email provider (e.g. "yash@gmailcom" or "yash gmail com")
+  cleaned = cleaned.replace(
+    /(gmail|gamil|gmial|yahoo|yaho|hotmail|outlook|rediffmail|icloud|protonmail)(co\.in|com|in|org|net|edu)$/i,
+    '$1.$2',
+  );
 
   // If speech missed '@' right before a known provider domain, insert it
   if (!cleaned.includes('@')) {
     cleaned = cleaned.replace(
-      /(gmail|gamil|gmial|yahoo|yaho|hotmail|outlook|rediffmail|icloud|protonmail)\./,
+      /(gmail|gamil|gmial|jmail|gamel|gamail|yahoo|yaho|hotmail|outlook|rediffmail|rediff|icloud|protonmail)\./,
       '@$1.',
     );
   }
@@ -1718,10 +1808,12 @@ export function normalizeSpokenEmail(raw: string): string | null {
   if (domainSegments[0] && EMAIL_DOMAIN_FIXES[domainSegments[0]]) {
     domainSegments[0] = EMAIL_DOMAIN_FIXES[domainSegments[0]];
   }
-  // Fix common TLD typos (e.g. .con -> .com, .comm -> .com)
+  // Fix missing dot inside co.in (e.g. yahoo.coin -> yahoo.co.in) or TLD typos
   const lastIdx = domainSegments.length - 1;
   if (domainSegments[lastIdx] === 'con' || domainSegments[lastIdx] === 'comm' || domainSegments[lastIdx] === 'cmo') {
     domainSegments[lastIdx] = 'com';
+  } else if (domainSegments[lastIdx] === 'coin') {
+    domainSegments[lastIdx] = 'co.in';
   }
   domainPart = domainSegments.join('.');
 
@@ -1733,15 +1825,17 @@ export function normalizeSpokenEmail(raw: string): string | null {
 }
 
 const NAME_PREFIX_REGEX =
-  /^(?:namaste|hello|hi|arre|arey|umm|uhh|haan|haanji|ji|mera|meri|shubh|naam|my|name|is|i|am|im|i'm|this|side|myself|main|call|me)\b[\s,:-]*/i;
+  /^(?:namaste|hello|hi|arre|arey|umm|uhh|haan|haanji|ji|yes|ok|okay|please|mera|meri|shubh|naam|my|name|is|hai|he|hain|i|am|im|i'm|this|side|myself|main|call|me|its|it's|that|the|called|shri|shree|mr|mrs|ms|dr|sir|madam|bhai)\b[\s,:-]*/i;
 const NAME_SUFFIX_REGEX =
-  /[\s,]+(?:hai|he|hain|hoon|hu|ji|bol raha hoon|bol rahi hoon|speaking)$/i;
+  /[\s,]+(?:hai|he|hain|hoon|hu|ji|sir|madam|please|ok|okay|karo|kardo|bol raha hoon|bol rahi hoon|bol rha hoon|speaking)$/i;
 
 function extractIndianName(raw: string): string | null {
   let text = normalizeScriptAndDigits(raw)
     .replace(/[0-9?!,।;:"'()]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+  text = transliterateIndianNameOrEmail(text);
 
   // Repeatedly strip polite intro phrases ("Namaste ji mera naam Harshvardhan hai")
   let prev = '';
@@ -1778,6 +1872,13 @@ export function parseLoginVoiceCommand(
 
   if (/\b(help|madad|guide|kya bolu)\b/.test(normalized)) {
     return { kind: 'help' };
+  }
+
+  if (/\b(change name|wrong name|naam badlo|galat naam|name change)\b/.test(normalized)) {
+    return { kind: 'change_name' };
+  }
+  if (/\b(change email|wrong email|email badlo|galat email|mail badlo|email change)\b/.test(normalized)) {
+    return { kind: 'change_email' };
   }
 
   if (

@@ -913,4 +913,50 @@ describe('budgetAndQueries', () => {
     const equalSum = Object.values(equalDivided).reduce((s, v) => s + v, 0);
     expect(equalSum).toBe(10000);
   });
+
+  it('recognizes complex Indian names, Devanagari names, and spoken emails during login', () => {
+    const nameCtx = {
+      hasMobile: true,
+      hasPin: true,
+      hasName: false,
+      hasEmail: false,
+      hasOtpSent: false,
+    };
+    expect(parseLoginVoiceCommand('Mera naam hai Yash Sundesha please', nameCtx)).toEqual({
+      kind: 'name',
+      name: 'Yash Sundesha',
+    });
+    expect(parseLoginVoiceCommand('मेरा शुभ नाम सुरेश कुमार हैं', nameCtx)).toEqual({
+      kind: 'name',
+      name: 'Suresh Kumar',
+    });
+    expect(parseLoginVoiceCommand('Sri Subramanian Venkataraman sir', nameCtx)).toMatchObject({
+      kind: 'name',
+    });
+
+    expect(normalizeSpokenEmail('yash double zero seven at gmail dotcom')).toBe('yash007@gmail.com');
+    expect(normalizeSpokenEmail('yash sundesha gmail com')).toBe('yashsundesha@gmail.com');
+    expect(normalizeSpokenEmail('rk sharma at the rate yahoo dot coin')).toBe('rksharma@yahoo.co.in');
+    expect(normalizeSpokenEmail('सुरेश कुमार एट जीमेल डॉट कॉम')).toBe('sureshkumar@gmail.com');
+    expect(normalizeSpokenEmail('ananya at jeemail dot com')).toBe('ananya@gmail.com');
+
+    expect(
+      parseLoginVoiceCommand('change name', {
+        hasMobile: true,
+        hasPin: true,
+        hasName: true,
+        hasEmail: false,
+        hasOtpSent: false,
+      }),
+    ).toEqual({ kind: 'change_name' });
+    expect(
+      parseLoginVoiceCommand('wrong email', {
+        hasMobile: true,
+        hasPin: true,
+        hasName: true,
+        hasEmail: true,
+        hasOtpSent: true,
+      }),
+    ).toEqual({ kind: 'change_email' });
+  });
 });
